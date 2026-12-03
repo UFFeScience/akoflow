@@ -17,7 +17,7 @@ func parseAuditFilter(r *http.Request) (domainaudit.Filter, error) {
 	if r.URL.Query().Get("status") != "" && statusErr != nil {
 		return domainaudit.Filter{}, fmt.Errorf("invalid audit status")
 	}
-	filter := domainaudit.Filter{Category: r.URL.Query().Get("category"), Status: status,
+	filter := domainaudit.Filter{Category: r.URL.Query().Get("category"), ExcludeCategory: r.URL.Query().Get("excludeCategory"), Status: status,
 		RequestID:     r.URL.Query().Get("requestId"),
 		CorrelationID: r.URL.Query().Get("correlationId"),
 		ActorID:       r.URL.Query().Get("actorId"),

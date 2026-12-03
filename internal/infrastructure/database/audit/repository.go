@@ -123,6 +123,14 @@ func auditQuery(filter domainaudit.Filter) (string, []any, error) {
 		query += " AND event_type>=? AND event_type<?"
 		args = append(args, prefix+".", prefix+"/")
 	}
+	excluded, err := familyPrefix(filter.ExcludeCategory)
+	if err != nil {
+		return "", nil, err
+	}
+	if excluded != "" {
+		query += " AND NOT (event_type>=? AND event_type<?)"
+		args = append(args, excluded+".", excluded+"/")
+	}
 	for _, item := range []struct{ column, value string }{
 		{"event_type", filter.EventType}, {"environment_id", filter.EnvironmentID}, {"resource_id", filter.ResourceID},
 		{"connection_id", filter.ConnectionID}, {"session_id", filter.SessionID}, {"execution_id", filter.ExecutionID},

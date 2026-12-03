@@ -34,6 +34,7 @@ func HealthCheck(w http.ResponseWriter, r *http.Request) {
 func Preflight(w http.ResponseWriter, r *http.Request) {
 	checks := []installationhealth.Probe{
 		{ID: "docker", Check: installationhealth.Docker},
+		{ID: "dockerWorkspace", Check: installationhealth.DockerWorkspace},
 		{ID: "buildkit", Check: func(ctx context.Context) installationhealth.Observation {
 			return installationhealth.BuildKit(ctx, os.Getenv("AKOFLOW_BUILDCTL"))
 		}},
@@ -46,7 +47,7 @@ func Preflight(w http.ResponseWriter, r *http.Request) {
 			id = "server"
 		}
 		payload[id] = map[string]any{
-			"available": observation.Status == "healthy", "message": observation.Detail,
+			"available": observation.Status == "healthy", "message": observation.Detail, "nextAction": observation.NextAction,
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

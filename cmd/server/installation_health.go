@@ -20,6 +20,7 @@ func buildInstallationHealth(storage persistence, settings config.Settings) *ins
 			}},
 		{ID: "docker", Name: "Docker", Action: "Start Docker and check that the daemon can access its socket.",
 			Expensive: true, Check: installationhealth.Docker},
+		{ID: "dockerWorkspace", Name: "Docker workspace", Expensive: true, Check: installationhealth.DockerWorkspace},
 		{ID: "buildkit", Name: "BuildKit", Action: "Start the configured BuildKit service and verify its worker endpoint.",
 			Expensive: true, Check: func(ctx context.Context) installationhealth.Observation {
 				return installationhealth.BuildKit(ctx, settings.Buildctl)

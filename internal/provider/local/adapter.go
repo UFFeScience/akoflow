@@ -189,11 +189,7 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 		return domain.ActivityHandle{}, fmt.Errorf("start local activity: missing container ID")
 	}
 	imageObservation, observedStart := containerObservation(ctx, containerID, image)
-	start := observedStart
-	if start.IsZero() {
-		start = launchRequestedAt
-	}
-	startedAt := runtimecommon.UnixSeconds(start)
+	startedAt := containerStartSeconds(observedStart, launchRequestedAt)
 	handle := domain.ActivityHandle{ID: execution.HandleID(), RunID: execution.Run.ID,
 		ActivityID: activity.ID, ResourceID: execution.Resource.ID, RuntimeID: execution.RuntimeID,
 		ExternalID: containerID, Status: domain.HandleRunning, StartedAt: startedAt,
@@ -220,6 +216,13 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 		return exec.CommandContext(ctx, command, args...).CombinedOutput()
 	})
 	return handle, nil
+}
+
+func containerStartSeconds(observed, requested time.Time) float64 {
+	if observed.IsZero() {
+		observed = requested
+	}
+	return runtimecommon.UnixSeconds(observed)
 }
 
 func (a *Adapter) Inspect(ctx context.Context, handle domain.ActivityHandle) (domain.ActivityHandle, error) {

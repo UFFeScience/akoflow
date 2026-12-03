@@ -253,7 +253,7 @@ func ServeSecure(ctx context.Context, address string, workflowEngine *workflow_e
 	go func() { defer close(cleanupDone); audit.RunCleanup(cleanupCtx) }()
 	defer func() { stopCleanup(); <-cleanupDone }()
 	routes := NewMux(workflowEngine)
-	var handler http.Handler = AllowCORSFor(SecureAPI(audit.Routes(readOnlyAPI(routes, workflowEngine)), security), security.AllowedOrigins)
+	var handler http.Handler = AllowCORSFor(SecureAPI(audit.Routes(readOnlyAPI(jsonUnmatchedRoutes(routes), workflowEngine)), security), security.AllowedOrigins)
 
 	settings := config.Load()
 	auditStore = telemetryAuditStore(cleanupCtx, auditStore, routes, security)

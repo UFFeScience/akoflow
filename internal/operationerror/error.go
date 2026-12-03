@@ -9,6 +9,7 @@ type Details struct {
 	Code          string `json:"code"`
 	Stage         string `json:"stage"`
 	EntityID      string `json:"entityId,omitempty"`
+	Resource      string `json:"resource,omitempty"`
 	Retryable     bool   `json:"retryable"`
 	NextAction    string `json:"nextAction"`
 	CorrelationID string `json:"correlationId,omitempty"`

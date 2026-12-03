@@ -1073,7 +1073,12 @@ func (h *Handler) ListEnvironments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetEnvironment(w http.ResponseWriter, r *http.Request) {
-	item, err := h.environments.Find(r.Context(), r.PathValue("environmentId"))
+	id := r.PathValue("environmentId")
+	item, err := h.environments.Find(r.Context(), id)
+	if err == nil && item == nil {
+		writeError(w, http.StatusNotFound, operationerror.MissingResource("environment", id, "/akoflow-api/environments/"))
+		return
+	}
 	writeItem(w, item, err)
 }
 
@@ -1285,7 +1290,7 @@ func (h *Handler) GetExecution(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if run == nil {
-		writeError(w, http.StatusNotFound, nil)
+		writeError(w, http.StatusNotFound, operationerror.MissingResource("execution_run", r.PathValue("runId"), "/akoflow-api/execution-runs/"))
 		return
 	}
 	if h.executionReadView(w, r, run) {
@@ -3223,14 +3228,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, err error) {
-	message := http.StatusText(status)
-	if err != nil {
-		message = operationerror.Sanitize(err.Error())
-	}
-	details := operationerror.Describe(err)
-	details.CorrelationID = "error-" + uuid.NewString()
-	w.Header().Set("X-Akoflow-Error-ID", details.CorrelationID)
-	writeJSON(w, status, map[string]any{"error": message, "details": details})
+	operationerror.WriteHTTP(w, status, err)
 }
 
 func (h *Handler) reconcileRecoveryPreview(ctx context.Context, runID string, latestByActivity map[string]domain.TaskExecution, reusable, available, interrupted map[string]bool) error {

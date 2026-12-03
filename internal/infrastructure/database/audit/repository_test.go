@@ -192,6 +192,18 @@ func TestEventFamilyFiltersKeepLegacyAndFutureEvents(t *testing.T) {
 	if _, err := repo.ListAuditEvents(ctx, domainaudit.Filter{Category: "api%' OR 1=1"}); err == nil {
 		t.Fatal("invalid family accepted")
 	}
+	operational, err := repo.ListAuditEvents(ctx, domainaudit.Filter{ExcludeCategory: "api"})
+	if err != nil || len(operational) != len(families)-1 {
+		t.Fatalf("%d %v", len(operational), err)
+	}
+	for _, event := range operational {
+		if event.ID == "api" {
+			t.Fatal("excluded api family returned")
+		}
+	}
+	if _, err := repo.ListAuditEvents(ctx, domainaudit.Filter{ExcludeCategory: "api%' OR 1=1"}); err == nil {
+		t.Fatal("invalid excluded family accepted")
+	}
 }
 
 func TestLifecycleReplayCannotRewriteOriginalProvenance(t *testing.T) {

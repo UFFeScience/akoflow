@@ -43,20 +43,22 @@ type Event struct {
 }
 
 type Filter struct {
-	Category      string
-	RequestID     string
-	CorrelationID string
-	ActorID       string
-	Method        string
-	Route         string
-	Status        int
-	Transport     string
-	RuntimeID     string
-	ActivityID    string
-	OperationID   string
-	Before        string
-	From          string
-	To            string
+	Category string
+	// ExcludeCategory hides one event family, such as high-volume api access.
+	ExcludeCategory string
+	RequestID       string
+	CorrelationID   string
+	ActorID         string
+	Method          string
+	Route           string
+	Status          int
+	Transport       string
+	RuntimeID       string
+	ActivityID      string
+	OperationID     string
+	Before          string
+	From            string
+	To              string
 
 	EventType     string
 	EnvironmentID string

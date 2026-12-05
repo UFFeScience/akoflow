@@ -15,6 +15,7 @@ import (
 )
 
 func TestInstanceDocumentationRequestsPreserveCurrentFields(t *testing.T) {
+	t.Setenv("AKOFLOW_SERVER_VERSION", "main-32fe52ec0c57")
 	ctx := context.Background()
 	db, err := database.Open(filepath.Join(t.TempDir(), "instance.db"))
 	if err != nil {
@@ -33,12 +34,18 @@ func TestInstanceDocumentationRequestsPreserveCurrentFields(t *testing.T) {
 	if current.Code != http.StatusOK {
 		t.Fatalf("read current instance: %d %s", current.Code, current.Body.String())
 	}
-	var value domaininstance.Instance
+	var value struct {
+		domaininstance.Instance
+		ServerVersion string `json:"serverVersion"`
+	}
 	if err := json.Unmarshal(current.Body.Bytes(), &value); err != nil {
 		t.Fatal(err)
 	}
+	if value.ServerVersion != "main-32fe52ec0c57" {
+		t.Fatalf("unexpected server version: %q", value.ServerVersion)
+	}
 	value.TransferBufferBytes = 8388608
-	body, err := json.Marshal(value)
+	body, err := json.Marshal(value.Instance)
 	if err != nil {
 		t.Fatal(err)
 	}

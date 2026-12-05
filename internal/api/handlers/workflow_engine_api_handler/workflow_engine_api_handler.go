@@ -40,6 +40,7 @@ import (
 	domainevents "github.com/UFFeScience/akoflow/internal/domain/events"
 	domaininstance "github.com/UFFeScience/akoflow/internal/domain/instance"
 	domainqueue "github.com/UFFeScience/akoflow/internal/domain/queue"
+	"github.com/UFFeScience/akoflow/internal/infrastructure/config"
 	cloudcredential "github.com/UFFeScience/akoflow/internal/infrastructure/credentials/cloud"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/credentials/sshkey"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/credentials/token"
@@ -1001,7 +1002,14 @@ func (h *Handler) GetExecutionScope(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetInstance(w http.ResponseWriter, r *http.Request) {
 	value, err := h.instance.Find(r.Context())
-	writeItem(w, value, err)
+	if err != nil || value == nil {
+		writeItem(w, value, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*domaininstance.Instance
+		ServerVersion string `json:"serverVersion"`
+	}{Instance: value, ServerVersion: config.GetVersion()})
 }
 
 func (h *Handler) SaveInstance(w http.ResponseWriter, r *http.Request) {

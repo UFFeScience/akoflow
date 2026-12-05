@@ -46,7 +46,9 @@ curl --fail-with-body \
   "$AKOFLOW_API_URL/instance/"
 ```
 
-To change the relay size, first preserve the identity returned by `GET`, then send the complete object:
+The response includes `serverVersion`, which matches the `AKOFLOW-SERVER` response header. Use it when reporting a problem. It identifies the running build and is not an editable instance setting.
+
+To change the relay size, preserve the editable identity fields returned by `GET`, then send them with the new buffer size:
 
 ```bash
 curl --fail-with-body \

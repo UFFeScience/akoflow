@@ -24,6 +24,14 @@ on:
         description: Publish a component-only prerelease and advance the in-app component channel.
         type: boolean
         default: false
+      freeze_component_source:
+        description: Create the missing backend source tag from the dispatched main commit.
+        type: boolean
+        default: false
+      stage_component:
+        description: Publish component assets without advancing the public update channel.
+        type: boolean
+        default: false
       minimum_desktop:
         description: Exact compatible installed Desktop release for the component update (vX.Y.Z).
         type: string
@@ -76,6 +84,25 @@ jobs:
           if ! [[ "$MINIMUM_DESKTOP" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$ROLLBACK_SAFE" != true ]]; then
             echo "Component updates require an installed Desktop version and verified reversible data compatibility." >&2
             exit 1
+          fi
+
+      - name: Freeze source for a staged component release
+        if: inputs.freeze_component_source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPONENT_UPDATE: ${{ inputs.component_update }}
+          STAGED: ${{ inputs.stage_component }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$COMPONENT_UPDATE" != true || "$STAGED" != true || "$GITHUB_REF" != refs/heads/main || ! "$AKOFLOW_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Freezing source requires a staged component release from main with a stable version tag." >&2
+            exit 1
+          fi
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$AKOFLOW_RELEASE_TAG" --jq '.[] | select(.ref == "refs/tags/" + env.AKOFLOW_RELEASE_TAG) | .ref')"
+          if [[ -z "$existing" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$AKOFLOW_RELEASE_TAG" -f sha="$GITHUB_SHA" >/dev/null
           fi
 
       - name: Checkout source
@@ -501,7 +528,7 @@ jobs:
           body_path: release-notes.md
 
       - name: Advance the signed component channel
-        if: inputs.component_update
+        if: inputs.component_update && !inputs.stage_component
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

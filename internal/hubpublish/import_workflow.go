@@ -31,7 +31,12 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 	if editedYAML != "" && expectedHash == "" {
 		return nil, failure(422, "workflow_source_required", "Review a Hub version before importing an edited copy.")
 	}
-	referencePath, err := m.importReferencePath(ctx, definition, expectedHash, selected)
+	var referencePath string
+	if selected == nil && editedYAML == "" {
+		selected, referencePath = m.defaultImportReference(ctx, definition)
+	} else {
+		referencePath, err = m.importReferencePath(ctx, definition, expectedHash, selected)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -88,25 +93,56 @@ func (m *Manager) importReferencePath(ctx context.Context, definition WorkflowDe
 	if selected == nil {
 		return "", nil
 	}
-	if expectedHash == "" || definition.PublicationID == "" || len(selected.ExperimentID) == 0 ||
-		len(selected.ExperimentID) > 128 || len(selected.RunID) == 0 || len(selected.RunID) > 128 {
+	if expectedHash == "" || definition.PublicationID == "" || !validImportReference(*selected) {
 		return "", failure(422, "invalid_execution_reference", "Select an execution from the reviewed Hub version.")
 	}
-	path := fmt.Sprintf("/publications/%s/versions/%d/execution-references", definition.PublicationID, definition.Version)
-	var references []executionReferenceChoice
-	if err := m.historyRequest(ctx, definition.origin, http.MethodGet, path, nil, &references); err != nil {
+	references, err := m.importReferences(ctx, definition)
+	if err != nil {
 		return "", err
 	}
 	for _, reference := range references {
 		if reference.ExecutionReference != *selected {
 			continue
 		}
-		if strings.HasPrefix(reference.Path, "/u/") || strings.HasPrefix(reference.Path, "/o/") || strings.HasPrefix(reference.Path, "/a/") {
-			return reference.Path, nil
-		}
-		return "", nil
+		return reference.publicationPath(), nil
 	}
 	return "", failure(422, "invalid_execution_reference", "This execution is no longer eligible. Choose another reference.")
+}
+
+func (m *Manager) defaultImportReference(ctx context.Context, definition WorkflowDefinition) (*ExecutionReference, string) {
+	if definition.PublicationID == "" || definition.Version < 1 {
+		return nil, ""
+	}
+	references, err := m.importReferences(ctx, definition)
+	if err != nil {
+		return nil, ""
+	}
+	for _, reference := range references {
+		if !validImportReference(reference.ExecutionReference) || len(reference.Activities) == 0 {
+			continue
+		}
+		return &reference.ExecutionReference, reference.publicationPath()
+	}
+	return nil, ""
+}
+
+func (m *Manager) importReferences(ctx context.Context, definition WorkflowDefinition) ([]executionReferenceChoice, error) {
+	path := fmt.Sprintf("/publications/%s/versions/%d/execution-references", definition.PublicationID, definition.Version)
+	var references []executionReferenceChoice
+	err := m.historyRequest(ctx, definition.origin, http.MethodGet, path, nil, &references)
+	return references, err
+}
+
+func validImportReference(reference ExecutionReference) bool {
+	return len(reference.ExperimentID) > 0 && len(reference.ExperimentID) <= 128 &&
+		len(reference.RunID) > 0 && len(reference.RunID) <= 128
+}
+
+func (reference executionReferenceChoice) publicationPath() string {
+	if strings.HasPrefix(reference.Path, "/u/") || strings.HasPrefix(reference.Path, "/o/") || strings.HasPrefix(reference.Path, "/a/") {
+		return reference.Path
+	}
+	return ""
 }
 
 func (m *Manager) sourceRequest(ctx context.Context, method, path string, body []byte, contentType string) ([]byte, error) {

@@ -89,16 +89,22 @@ func historyProfilesForResource(workflow domain.WorkflowVersion, resource domain
 			continue
 		}
 		image := activity.Command.Image
+		containerized := image != ""
 		if executable := activity.Command.EffectiveExecutable(); executable != nil {
-			if executable.Source.Type != domain.ExecutableSourceOCI {
+			switch executable.Source.Type {
+			case domain.ExecutableSourceOCI:
+				image = executable.Source.Reference
+			case domain.ExecutableSourceBuild:
+				image = ""
+			default:
 				continue
 			}
-			image = executable.Source.Reference
+			containerized = true
 		}
 		runtime := driver
 		if driver == "local" {
 			runtime = "Native process"
-			if image != "" {
+			if containerized {
 				runtime = "Docker"
 			}
 		}

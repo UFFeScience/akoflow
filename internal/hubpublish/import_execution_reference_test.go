@@ -32,68 +32,13 @@ func TestImportPinsDefaultTimingReferenceForPlanning(t *testing.T) {
 					},
 				}},
 			}}
-			lookup := 0
-			estimateRequests := 0
-			manager := testManager(t, func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/api/v1/workflow-definitions/resolve":
-					if r.URL.Query().Get("reference") != "/o/research/study:latest" {
-						t.Error(r.URL.RawQuery)
-					}
-					w.Header().Set("X-Akoflow-Workflow-Version", "2")
-					w.Header().Set("X-Akoflow-Publication-ID", publicationID)
-					fmt.Fprint(w, sourceYAML)
-				case versionPath + "/execution-references":
-					lookup++
-					switch scenario {
-					case "eligible reference":
-						fmt.Fprintf(w, `[{"experimentId":"incomplete","runId":"empty"},{"experimentId":"capture","runId":"observed","path":%q,"activities":[{"name":"task","seconds":12}]}]`, referencePath)
-					case "unavailable history":
-						http.Error(w, "temporarily unavailable", 503)
-					default:
-						fmt.Fprint(w, "[]")
-					}
-				case versionPath + "/activity-estimates":
-					estimateRequests++
-					var input struct {
-						Reference  *ExecutionReference               `json:"reference"`
-						Activities map[string]ActivityHistoryProfile `json:"activities"`
-					}
-					if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-						t.Error(err)
-					}
-					if input.Activities["task"].Runtime != "Docker" {
-						t.Fatalf("build timing must use the Docker profile: %+v", input.Activities)
-					}
-					if scenario == "eligible reference" {
-						if input.Reference == nil || *input.Reference != (ExecutionReference{ExperimentID: "capture", RunID: "observed"}) {
-							t.Errorf("planning request lost the reference: %+v", input.Reference)
-						}
-						fmt.Fprint(w, `{"task":{"selectedReference":true,"medianSeconds":12,"minSeconds":12,"maxSeconds":12,"sampleCount":1}}`)
-						return
-					}
-					if input.Reference != nil {
-						t.Error("fallback must request aggregate estimates")
-					}
-					fmt.Fprint(w, "{}")
-				default:
-					t.Errorf("unexpected Hub request: %s", r.URL.Path)
-					http.NotFound(w, r)
-				}
-			})
+			counts := &referenceRequestCounts{}
+			manager := testManager(t, referenceHubHandler(t, scenario, publicationID, sourceYAML, versionPath, referencePath, counts))
 			editedYAML := ""
 			if scenario == "edited definition" {
 				editedYAML = "name: edited\n"
 			}
-			manager.options.Source = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				data, err := io.ReadAll(r.Body)
-				if err != nil || (editedYAML == "" && string(data) != sourceYAML) || (editedYAML != "" && string(data) != editedYAML) {
-					t.Errorf("unexpected import source: %s (%v)", data, err)
-				}
-				if err := json.NewEncoder(w).Encode(workflow); err != nil {
-					t.Error(err)
-				}
-			})
+			manager.options.Source = referenceImportSource(t, sourceYAML, editedYAML, workflow)
 			ctx := context.Background()
 			if _, err := manager.importWorkflow(ctx, uri, "imported", digest([]byte(sourceYAML)), editedYAML, nil); err != nil {
 				t.Fatal(err)
@@ -102,23 +47,100 @@ func TestImportPinsDefaultTimingReferenceForPlanning(t *testing.T) {
 			if source.Version != 2 || source.PublicationID != publicationID || source.URI != "akoflow::o/research/study:v2" {
 				t.Fatalf("latest did not pin version 2: %+v", source)
 			}
-			resources := []domain.Resource{{ID: "node", Architecture: "amd64"}}
-			environments := []domain.EnvironmentDefinition{{
-				Runtimes:        []domain.EnvironmentRuntime{{ID: "local", Driver: domain.RuntimeDriverLocal, Mode: domain.RuntimeModeExecution}},
-				RuntimeBindings: []domain.ResourceRuntimeBinding{{ResourceID: "node", RuntimeID: "local", Enabled: true}},
-			}}
-			profiles := manager.HistoricalProfiles(ctx, workflow, resources, environments)
+			profiles := referencePlanningProfiles(ctx, manager, workflow)
 			if scenario == "eligible reference" {
-				if lookup != 1 || source.Reference == nil || source.Reference.RunID != "observed" || source.ReferencePath != referencePath ||
+				if counts.lookups != 1 || source.Reference == nil || source.Reference.RunID != "observed" || source.ReferencePath != referencePath ||
 					len(profiles) != 1 || profiles[0].RuntimeSeconds != 12 || profiles[0].Metadata["executionReference"] == nil {
 					t.Fatalf("imported timing not applied: %+v, profiles: %+v", source, profiles)
 				}
 			} else if source.Reference != nil || len(profiles) != 0 {
 				t.Fatalf("unexpected reference or timings: %+v, profiles: %+v", source, profiles)
 			}
-			if scenario == "edited definition" && (lookup != 0 || estimateRequests != 0) {
+			if scenario == "edited definition" && (counts.lookups != 0 || counts.estimates != 0) {
 				t.Fatal("an edited workflow must not reuse the original timing")
 			}
 		})
+	}
+}
+
+func referenceImportSource(t *testing.T, sourceYAML, editedYAML string, workflow domain.WorkflowDefinition) http.Handler {
+	t.Helper()
+	expectedYAML := sourceYAML
+	if editedYAML != "" {
+		expectedYAML = editedYAML
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil || string(data) != expectedYAML {
+			t.Errorf("unexpected import source: %s (%v)", data, err)
+		}
+		if err := json.NewEncoder(w).Encode(workflow); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func referencePlanningProfiles(ctx context.Context, manager *Manager, workflow domain.WorkflowDefinition) []domain.ActivityResourceProfile {
+	resources := []domain.Resource{{ID: "node", Architecture: "amd64"}}
+	environments := []domain.EnvironmentDefinition{{
+		Runtimes:        []domain.EnvironmentRuntime{{ID: "local", Driver: domain.RuntimeDriverLocal, Mode: domain.RuntimeModeExecution}},
+		RuntimeBindings: []domain.ResourceRuntimeBinding{{ResourceID: "node", RuntimeID: "local", Enabled: true}},
+	}}
+	return manager.HistoricalProfiles(ctx, workflow, resources, environments)
+}
+
+type referenceRequestCounts struct {
+	lookups   int
+	estimates int
+}
+
+func referenceHubHandler(t *testing.T, scenario, publicationID, sourceYAML, versionPath, referencePath string, counts *referenceRequestCounts) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/workflow-definitions/resolve":
+			if r.URL.Query().Get("reference") != "/o/research/study:latest" {
+				t.Error(r.URL.RawQuery)
+			}
+			w.Header().Set("X-Akoflow-Workflow-Version", "2")
+			w.Header().Set("X-Akoflow-Publication-ID", publicationID)
+			fmt.Fprint(w, sourceYAML)
+		case versionPath + "/execution-references":
+			counts.lookups++
+			switch scenario {
+			case "eligible reference":
+				fmt.Fprintf(w, `[{"experimentId":"incomplete","runId":"empty"},{"experimentId":"capture","runId":"observed","path":%q,"activities":[{"name":"task","seconds":12}]}]`, referencePath)
+			case "unavailable history":
+				http.Error(w, "temporarily unavailable", 503)
+			default:
+				fmt.Fprint(w, "[]")
+			}
+		case versionPath + "/activity-estimates":
+			counts.estimates++
+			var input struct {
+				Reference  *ExecutionReference               `json:"reference"`
+				Activities map[string]ActivityHistoryProfile `json:"activities"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+				t.Error(err)
+			}
+			if input.Activities["task"].Runtime != "Docker" {
+				t.Fatalf("build timing must use the Docker profile: %+v", input.Activities)
+			}
+			if scenario == "eligible reference" {
+				if input.Reference == nil || *input.Reference != (ExecutionReference{ExperimentID: "capture", RunID: "observed"}) {
+					t.Errorf("planning request lost the reference: %+v", input.Reference)
+				}
+				fmt.Fprint(w, `{"task":{"selectedReference":true,"medianSeconds":12,"minSeconds":12,"maxSeconds":12,"sampleCount":1}}`)
+				return
+			}
+			if input.Reference != nil {
+				t.Error("fallback must request aggregate estimates")
+			}
+			fmt.Fprint(w, "{}")
+		default:
+			t.Errorf("unexpected Hub request: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
 	}
 }

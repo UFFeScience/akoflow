@@ -16,6 +16,10 @@ import (
 var accessRoute = regexp.MustCompile(`^(/[a-z][a-z0-9_-]*|/\{[a-zA-Z][a-zA-Z0-9_]*\})+/?$`)
 
 func (s *Sender) RecordAccess(access audit.Event, release string) {
+	s.recordAccess(access, release, Failure{})
+}
+
+func (s *Sender) recordAccess(access audit.Event, release string, failure Failure) {
 	if access.EventType != "api.access" || access.Outcome == audit.OutcomeStarted ||
 		access.Status < 100 || access.Status > 599 || access.DurationMS < 0 || access.DurationMS > 86400000 {
 		return
@@ -49,17 +53,23 @@ func (s *Sender) RecordAccess(access audit.Event, release string) {
 		event.CorrelationID = &correlation
 	}
 	s.Enqueue(event)
-	if access.Status == http.StatusInternalServerError {
-		s.recordInternalFailure(access, release, "api.internal_error", access.Method+":"+route)
+	if access.Status == http.StatusInternalServerError || failure.Message != "" {
+		s.recordInternalFailure(access, release, "api.internal_error", access.Method+":"+route, failure)
 	}
 }
 
-func (s *Sender) recordInternalFailure(entry audit.Event, release, code, fingerprintSource string) {
-	fingerprint := sha256.Sum256([]byte("daemon:" + code + ":" + fingerprintSource))
+func (s *Sender) recordInternalFailure(entry audit.Event, release, code, fingerprintSource string, failure Failure) {
+	fingerprint := sha256.Sum256([]byte("daemon:" + code + ":" + fingerprintSource + failure.Stack))
 	event := Event{
 		ID: uuid.New(), OccurredAt: entry.OccurredAt, Stream: Diagnostics, Component: "daemon",
 		Release: release, Platform: runtime.GOOS, Architecture: runtime.GOARCH,
 		Severity: "error", Code: code, Fingerprint: hex.EncodeToString(fingerprint[:]),
+	}
+	if failure.Message != "" {
+		event.Fields = map[string]any{"message": failure.Message}
+		if failure.Stack != "" {
+			event.Fields["stack"] = failure.Stack
+		}
 	}
 	if correlation, err := uuid.Parse(entry.CorrelationID); err == nil {
 		event.CorrelationID = &correlation

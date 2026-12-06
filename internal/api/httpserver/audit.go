@@ -14,6 +14,7 @@ import (
 
 	"github.com/UFFeScience/akoflow/internal/application/ports"
 	domainaudit "github.com/UFFeScience/akoflow/internal/domain/audit"
+	"github.com/UFFeScience/akoflow/internal/infrastructure/hubtelemetry"
 	"github.com/google/uuid"
 )
 
@@ -46,11 +47,15 @@ func AuditAccess(next http.Handler, routes *http.ServeMux, store ports.AuditStor
 			http.Error(w, "audit persistence unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		response := &auditResponse{ResponseWriter: w}
+		diagnostics, reportsFailures := store.(httpFailureAuditStore)
+		response := &auditResponse{ResponseWriter: w, reportsFailures: reportsFailures}
 		defer func() {
 			failure := recover()
 			event = completeAccess(event, response, r, identity, started, failure)
-			if err := persistAccess(store, event); err != nil {
+			if failure != nil && failure != http.ErrAbortHandler && reportsFailures {
+				response.failure = hubtelemetry.CaptureHTTPFailure(true)
+			}
+			if err := persistCompletedAccess(store, diagnostics, event, response.failure); err != nil {
 				// The started record remains durable. Never log request data or store errors.
 				log.Printf("audit completion persistence failed request_id=%s", id)
 			}
@@ -68,10 +73,25 @@ func persistAccess(store ports.AuditStore, event domainaudit.Event) error {
 	return store.RecordAuditEvent(ctx, event)
 }
 
+type httpFailureAuditStore interface {
+	RecordAuditEventWithFailure(context.Context, domainaudit.Event, hubtelemetry.Failure) error
+}
+
+func persistCompletedAccess(store ports.AuditStore, diagnostics httpFailureAuditStore, event domainaudit.Event, failure hubtelemetry.Failure) error {
+	if diagnostics == nil || failure.Message == "" {
+		return persistAccess(store, event)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return diagnostics.RecordAuditEventWithFailure(ctx, event, failure)
+}
+
 // Unwrap supports ResponseController; Flush and Hijack preserve SSE/WebSocket.
 type auditResponse struct {
 	http.ResponseWriter
-	status int
+	status          int
+	reportsFailures bool
+	failure         hubtelemetry.Failure
 }
 
 func (w *auditResponse) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -84,6 +104,9 @@ func (w *auditResponse) WriteHeader(status int) {
 		return
 	}
 	w.status = status
+	if status == http.StatusInternalServerError && w.reportsFailures {
+		w.failure = hubtelemetry.CaptureHTTPFailure(false)
+	}
 	w.ResponseWriter.WriteHeader(status)
 }
 func (w *auditResponse) Write(data []byte) (int, error) {

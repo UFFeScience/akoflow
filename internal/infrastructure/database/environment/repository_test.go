@@ -189,6 +189,28 @@ func TestDeleteEnvironmentRemovesDiscoveredInventory(t *testing.T) {
 	if err := repository.Create(context.Background(), definition); err != nil {
 		t.Fatal(err)
 	}
+	for _, statement := range []string{
+		`INSERT INTO execution_scopes(id,name,network_topology_id,metadata) VALUES('temporary-scope','Temporary','temporary-network','{"createdWithEnvironment":true}')`,
+		`INSERT INTO execution_scope_environments VALUES('temporary-scope','temporary-v1')`,
+		`INSERT INTO network_topologies(id,name,version,execution_scope_id,metadata) VALUES('temporary-network','Temporary network',1,'temporary-scope','{"createdWithEnvironment":true}')`,
+		`INSERT INTO execution_scopes(id,name) VALUES('manual-scope','Manual')`,
+		`INSERT INTO execution_scope_environments VALUES('manual-scope','temporary-v1')`,
+	} {
+		if _, err := repository.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repository.Delete(context.Background(), definition.Environment.ID); err == nil {
+		t.Fatal("expected a manually managed scope to block deletion")
+	}
+	var count int
+	if err := repository.db.QueryRow(`SELECT COUNT(*) FROM network_topologies`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("blocked deletion did not roll back the topology: %d, %v", count, err)
+	}
+	if _, err := repository.db.Exec(`DELETE FROM execution_scopes WHERE id='manual-scope'`); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := repository.Delete(context.Background(), definition.Environment.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +218,12 @@ func TestDeleteEnvironmentRemovesDiscoveredInventory(t *testing.T) {
 	if err != nil || found != nil {
 		t.Fatalf("environment was not deleted: %+v %v", found, err)
 	}
+	for _, table := range []string{"resources", "environment_connections", "execution_scopes", "network_topologies"} {
+		if err := repository.db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("%s retained inventory after deletion: %d, %v", table, count, err)
+		}
+	}
+
 	if err := repository.Delete(context.Background(), definition.Environment.ID); err != sql.ErrNoRows {
 		t.Fatalf("missing environment error=%v", err)
 	}

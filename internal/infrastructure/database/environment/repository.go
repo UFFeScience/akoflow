@@ -103,6 +103,10 @@ func (r *Repository) Delete(ctx context.Context, environmentID string) error {
 		return sql.ErrNoRows
 	}
 
+	if err := deleteInitialPlanningDefinitions(ctx, tx, environmentID); err != nil {
+		return err
+	}
+
 	for _, dependency := range []struct {
 		name  string
 		query string

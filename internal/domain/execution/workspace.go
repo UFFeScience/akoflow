@@ -29,12 +29,13 @@ type WorkspaceEntry struct {
 }
 
 type WorkspaceManifest struct {
-	Initial   []WorkspaceEntry `json:"initial,omitempty"`
-	Final     []WorkspaceEntry `json:"final,omitempty"`
-	Inputs    []WorkspaceEntry `json:"inputs,omitempty"`
-	Outputs   []WorkspaceEntry `json:"outputs,omitempty"`
-	Removed   []WorkspaceEntry `json:"removed,omitempty"`
-	Temporary []WorkspaceEntry `json:"temporary,omitempty"`
+	FileRetention *FileRetention   `json:"fileRetention,omitempty"`
+	Initial       []WorkspaceEntry `json:"initial,omitempty"`
+	Final         []WorkspaceEntry `json:"final,omitempty"`
+	Inputs        []WorkspaceEntry `json:"inputs,omitempty"`
+	Outputs       []WorkspaceEntry `json:"outputs,omitempty"`
+	Removed       []WorkspaceEntry `json:"removed,omitempty"`
+	Temporary     []WorkspaceEntry `json:"temporary,omitempty"`
 }
 
 type ActivityWorkspace struct {

@@ -976,6 +976,29 @@
         "acknowledgeWarnings": {
           "type": "boolean"
         },
+        "activityFileRetention": {
+          "additionalProperties": {
+            "properties": {
+              "exclude": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "keep": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
         "activityProfiles": {
           "items": {
             "properties": {
@@ -1105,6 +1128,33 @@
             }
           },
           "type": "object"
+        },
+        "fileRetention": {
+          "anyOf": [
+            {
+              "properties": {
+                "exclude": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keep": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "networkTopology": {
           "properties": {
@@ -3596,6 +3646,29 @@
         "acknowledgeWarnings": {
           "type": "boolean"
         },
+        "activityFileRetention": {
+          "additionalProperties": {
+            "properties": {
+              "exclude": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "keep": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
         "activityProfiles": {
           "items": {
             "properties": {
@@ -3725,6 +3798,33 @@
             }
           },
           "type": "object"
+        },
+        "fileRetention": {
+          "anyOf": [
+            {
+              "properties": {
+                "exclude": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keep": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "networkTopology": {
           "properties": {
@@ -10979,6 +11079,71 @@
         "updatedAt": {
           "format": "date-time",
           "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "save_workflow_file_retention",
+    "method": "PUT",
+    "path": "/akoflow-api/workflow-definitions/{workflowId}/file-retention/",
+    "handler": "SaveWorkflowFileRetention",
+    "description": "save workflow file retention. PUT /akoflow-api/workflow-definitions/{workflowId}/file-retention/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "activities": {
+          "additionalProperties": {
+            "properties": {
+              "exclude": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "keep": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "versionId": {
+          "type": "string"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "properties": {
+                "exclude": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "keep": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "mode": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object"

@@ -98,6 +98,13 @@ func testFirstPlanWithImportedTiming(t *testing.T, useAverage bool) {
 		t.Fatal("amd64 measurements must not be used for an arm64 resource")
 	}
 	assertFirstOfflineCandidate(t, ctx, workflow, profiles, expectedSeconds)
+	if useAverage {
+		stored := manager.state.WorkflowSources[workflow.Version.ID]
+		stored.LocalHash = "legacy-order-dependent-hash"
+		manager.state.WorkflowSources[workflow.Version.ID] = stored
+		withoutHardware := manager.HistoricalProfiles(ctx, workflow, []domain.Resource{{ID: "node"}}, nil)
+		assertFirstOfflineCandidate(t, ctx, workflow, withoutHardware, expectedSeconds)
+	}
 }
 
 func assertFirstOfflineCandidate(t *testing.T, ctx context.Context, workflow domain.WorkflowDefinition, profiles []domain.ActivityResourceProfile, expectedSeconds float64) {

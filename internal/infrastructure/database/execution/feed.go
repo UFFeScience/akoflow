@@ -6,6 +6,14 @@ package execution
 func runFeedPageQuery(selection string) string {
 	return `WITH selected_keys AS MATERIALIZED (` + selection + `),
 	selected_runs AS MATERIALIZED (` + runFeedDetailsSelect + `),
+	titles AS (
+		SELECT aggregate_id, MAX(NULLIF(json_extract(CAST(payload AS TEXT), '$.Run.title'), '')) AS title
+		FROM queue_jobs
+		WHERE aggregate_type='execution_run' AND event_type='execution.run.requested'
+			AND json_valid(CAST(payload AS TEXT))
+			AND aggregate_id IN (SELECT id FROM selected_runs WHERE kind='workflow')
+		GROUP BY aggregate_id
+	),
 	tasks AS (
 		SELECT execution_run_id, COUNT(*) AS activity_count,
 			SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) AS completed_count,
@@ -26,7 +34,7 @@ func runFeedPageQuery(selection string) string {
 		COALESCE(t.compute_seconds, 0), COALESCE(d.transfer_seconds, 0),
 		COALESCE(t.queue_seconds, 0), COALESCE(t.interference_seconds, 0),
 		COALESCE(t.overhead_seconds, 0), COALESCE(d.transferred_bytes, 0),
-		e.kind, e.title, e.resource_id, e.runtime_id, e.connection_id, e.actor_id, e.command,
+		e.kind, COALESCE(n.title, e.title), e.resource_id, e.runtime_id, e.connection_id, e.actor_id, e.command,
 		e.started_at, e.finished_at, COALESCE(w.id, ''), COALESCE(v.id, ''),
 		COALESCE(w.name, ''), COALESCE(r.name, ''),
 		COALESCE((SELECT json_group_array(name) FROM (
@@ -36,6 +44,7 @@ func runFeedPageQuery(selection string) string {
 			WHERE se.execution_scope_id=p.execution_scope_id ORDER BY se.environment_version_id
 		)), '[]')
 	FROM selected_runs e
+	LEFT JOIN titles n ON e.kind='workflow' AND n.aggregate_id=e.id
 	LEFT JOIN tasks t ON t.execution_run_id=e.id AND e.kind='workflow'
 	LEFT JOIN transfers d ON d.execution_run_id=e.id AND e.kind='workflow'
 	LEFT JOIN schedule_plans p ON p.id=e.schedule_plan_id AND e.kind='workflow'

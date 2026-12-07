@@ -68,3 +68,24 @@ func TestRunFeedJoinsOnlyTheSelectedPage(t *testing.T) {
 		}
 	}
 }
+
+func TestRunFeedReadsSubmittedTitle(t *testing.T) {
+	r := setup(t)
+	ctx := context.Background()
+	run := domain.ExecutionRun{
+		ID: "named-run", SchedulePlanID: "plan", Mode: domain.ExecutionModeReal, Status: domain.ExecutionRunCreated,
+	}
+	if err := r.CreateRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.db.Exec(`INSERT INTO queue_jobs (id, category, event_type, aggregate_type, aggregate_id, payload, available_at, created_at)
+		VALUES ('submit-run', 'execution', 'execution.run.requested', 'execution_run', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+		run.ID, []byte(`{"Run":{"title":"Baseline run"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := r.FindRun(ctx, run.ID)
+	if err != nil || saved == nil || saved.Title != "Baseline run" {
+		t.Fatalf("title missing from run: %+v, %v", saved, err)
+	}
+}

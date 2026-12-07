@@ -1,6 +1,9 @@
 package execution
 
 import (
+	"context"
+	"github.com/UFFeScience/akoflow/internal/application/ports"
+	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
 	"net/url"
 	"testing"
 
@@ -74,5 +77,65 @@ func TestApplyArtifactManifestPreservesIdenticalReplacedOutput(t *testing.T) {
 	}
 	if workspace.InputBytes != 10 || workspace.OutputBytes != 20 {
 		t.Fatalf("workspace byte counters=%+v", workspace)
+	}
+}
+
+type retentionWorkspaceStore struct {
+	ports.ExecutionStore
+	ports.WorkspaceStore
+	workspace domain.ActivityWorkspace
+	leases    []domain.WorkspaceLease
+}
+
+func (s *retentionWorkspaceStore) FindWorkspace(context.Context, string) (*domain.ActivityWorkspace, error) {
+	return &s.workspace, nil
+}
+
+func (s *retentionWorkspaceStore) ListWorkspaceLeases(context.Context, string) ([]domain.WorkspaceLease, error) {
+	return s.leases, nil
+}
+
+func (s *retentionWorkspaceStore) SaveWorkspace(_ context.Context, value domain.ActivityWorkspace) error {
+	s.workspace = value
+	return nil
+}
+
+type retentionWorkspaceManager struct {
+	WorkspaceManager
+	pruned []domain.WorkspaceEntry
+}
+
+func (m *retentionWorkspaceManager) PruneInputs(_ context.Context, workspace domain.ActivityWorkspace) (domain.WorkspaceReleaseResult, error) {
+	m.pruned = append(m.pruned, workspace.Manifest.Inputs...)
+	return domain.WorkspaceReleaseResult{}, nil
+}
+
+func (*retentionWorkspaceManager) Inspect(context.Context, domain.ActivityWorkspace) (domain.WorkspaceUsage, error) {
+	return domain.WorkspaceUsage{}, nil
+}
+
+func TestCustomRetentionWaitsForInputsAndPreservesExplicitKeep(t *testing.T) {
+	store := &retentionWorkspaceStore{
+		workspace: domain.ActivityWorkspace{State: domain.WorkspaceSealed, Manifest: domain.WorkspaceManifest{
+			FileRetention: &domainexecution.FileRetention{Mode: "custom", Keep: []string{"results.csv"}, Exclude: []string{"*.csv"}},
+			Final: []domain.WorkspaceEntry{
+				{Path: "results.csv", Digest: "sha256:results"},
+				{Path: "intermediate.csv", Digest: "sha256:intermediate"},
+				{Path: "unverified.csv"},
+			},
+		}},
+		leases: []domain.WorkspaceLease{{}},
+	}
+	manager := &retentionWorkspaceManager{}
+	supervisor := &Supervisor{executions: store, config: Config{Workspaces: manager}}
+	if err := supervisor.reconcileWorkspace(context.Background(), "workspace"); err != nil || len(manager.pruned) > 0 {
+		t.Fatalf("files changed while a lease was active: %v, %+v", err, manager.pruned)
+	}
+	store.leases[0].Released = true
+	if err := supervisor.reconcileWorkspace(context.Background(), "workspace"); err != nil {
+		t.Fatal(err)
+	}
+	if len(manager.pruned) != 1 || manager.pruned[0].Path != "intermediate.csv" {
+		t.Fatalf("unexpected prune targets: %+v", manager.pruned)
 	}
 }

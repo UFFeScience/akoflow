@@ -1580,6 +1580,9 @@ func metadataFloat(metadata map[string]any, key string) (float64, bool) {
 func unixNow() float64 { return float64(time.Now().UnixNano()) / float64(time.Second) }
 
 func validateRequest(request ports.ExecutionRequest) error {
+	if err := validateFileRetention(request); err != nil {
+		return err
+	}
 	if request.Run.ID == "" || request.Plan.ID == "" || request.Workflow.ID == "" {
 		return fmt.Errorf("run, plan and workflow identifiers are required")
 	}

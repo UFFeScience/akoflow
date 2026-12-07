@@ -368,6 +368,14 @@ func pruneLocalWorkspaceInputs(workspace domain.ActivityWorkspace, path string) 
 		if err != nil {
 			return result, err
 		}
+		canonical, err := filepath.EvalSymlinks(file)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || canonical != file {
+			result.PreservedFiles++
+			continue
+		}
 		info, err := os.Lstat(file)
 		if os.IsNotExist(err) {
 			continue

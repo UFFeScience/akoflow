@@ -99,7 +99,7 @@ func referenceHubHandler(t *testing.T, scenario, publicationID, sourceYAML, vers
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v1/workflow-definitions/resolve":
-			if r.URL.Query().Get("reference") != "/o/research/study:latest" {
+			if r.URL.Query().Get("reference") != "/o/research/study:latest" && r.URL.Query().Get("reference") != "/o/research/study:v2" {
 				t.Error(r.URL.RawQuery)
 			}
 			w.Header().Set("X-Akoflow-Workflow-Version", "2")

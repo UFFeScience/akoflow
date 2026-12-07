@@ -45,7 +45,7 @@ func (s *Supervisor) initializeWorkspaces(ctx context.Context, request ports.Exe
 		return nil
 	}
 	now := time.Now().UTC()
-	for activityID := range activities {
+	for activityID, activity := range activities {
 		if request.Recovery != nil {
 			existing, err := store.FindWorkspace(ctx, "workspace-"+request.Run.ID+"-"+activityID)
 			if err != nil {
@@ -77,7 +77,8 @@ func (s *Supervisor) initializeWorkspaces(ctx context.Context, request ports.Exe
 			RuntimeID: selectRuntime(request, assignment), ConnectionID: runtimeConnectionID(request, activityID),
 			URI: normalizedWorkspaceURI(location), ExecutionPath: workspacePath(location.URI),
 			ObservationPath: workspacePath(location.URI), Driver: workspaceDriver(request, activityID),
-			State: domain.WorkspacePlanned, Retention: retention, IsFinal: isFinal, CreatedAt: now,
+			Manifest: domain.WorkspaceManifest{FileRetention: workspaceFileRetention(request, activity)},
+			State:    domain.WorkspacePlanned, Retention: retention, IsFinal: isFinal, CreatedAt: now,
 		}
 		if err := store.SaveWorkspace(ctx, workspace); err != nil {
 			return err
@@ -269,7 +270,11 @@ func (s *Supervisor) reconcileWorkspace(ctx context.Context, workspaceID string)
 	if err != nil || workspace == nil || workspace.State != domain.WorkspaceSealed || workspace.Pinned {
 		return err
 	}
-	if workspace.IsFinal {
+	policy := workspace.Manifest.FileRetention
+	if policy != nil && policy.Mode == "all" {
+		return nil
+	}
+	if workspace.IsFinal && (policy == nil || policy.Mode != "custom") {
 		return s.pruneFinalWorkspace(ctx, store, workspace)
 	}
 	leases, err := store.ListWorkspaceLeases(ctx, workspace.RunID)
@@ -280,6 +285,9 @@ func (s *Supervisor) reconcileWorkspace(ctx context.Context, workspaceID string)
 		if lease.WorkspaceID == workspace.ID && !lease.Released {
 			return nil
 		}
+	}
+	if policy != nil && policy.Mode == "custom" {
+		return s.pruneCustomWorkspace(ctx, store, workspace)
 	}
 	workspace.State = domain.WorkspaceReleasable
 	workspace.ReleaseReason = "all downstream consumer workspaces were materialized"
@@ -306,7 +314,7 @@ func applyArtifactManifest(workspace *domain.ActivityWorkspace, manifest *domain
 	workspace.FileCount = int64(manifest.Summary.FinalFiles)
 	workspace.OutputBytes = manifest.Summary.OutputBytes
 	workspace.InputBytes = 0
-	workspace.Manifest = domain.WorkspaceManifest{}
+	workspace.Manifest = domain.WorkspaceManifest{FileRetention: workspace.Manifest.FileRetention}
 	initial := make(map[string]domain.WorkspaceEntry, len(manifest.InitialSnapshot))
 	final := make(map[string]domain.WorkspaceEntry, len(manifest.FinalSnapshot))
 	observedOutputs := make(map[string]bool, len(manifest.Files))
@@ -356,7 +364,14 @@ func (s *Supervisor) pruneFinalWorkspace(ctx context.Context, store ports.Worksp
 	if workspace.ReleaseReason == "inherited inputs pruned" || len(workspace.Manifest.Inputs) == 0 || s.config.Workspaces == nil {
 		return nil
 	}
-	result, err := s.config.Workspaces.PruneInputs(ctx, *workspace)
+	return s.pruneWorkspaceEntries(ctx, store, workspace, *workspace, "inherited inputs pruned")
+}
+
+func (s *Supervisor) pruneWorkspaceEntries(ctx context.Context, store ports.WorkspaceStore, workspace *domain.ActivityWorkspace, candidate domain.ActivityWorkspace, reason string) error {
+	if len(candidate.Manifest.Inputs) == 0 {
+		return nil
+	}
+	result, err := s.config.Workspaces.PruneInputs(ctx, candidate)
 	if err != nil {
 		workspace.LastError = err.Error()
 		_ = store.SaveWorkspace(context.WithoutCancel(ctx), *workspace)
@@ -370,7 +385,7 @@ func (s *Supervisor) pruneFinalWorkspace(ctx context.Context, store ports.Worksp
 	}
 	workspace.FileCount, workspace.SizeBytes = usage.FileCount, usage.SizeBytes
 	workspace.ReclaimedBytes += result.ReclaimedBytes
-	workspace.ReleaseReason = "inherited inputs pruned"
+	workspace.ReleaseReason = reason
 	workspace.LastError = ""
 	return store.SaveWorkspace(context.WithoutCancel(ctx), *workspace)
 }

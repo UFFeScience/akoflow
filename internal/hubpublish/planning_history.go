@@ -6,25 +6,18 @@ import (
 	"strings"
 	"time"
 
-	apirequests "github.com/UFFeScience/akoflow/internal/api/requests"
 	"github.com/UFFeScience/akoflow/internal/domain"
 	"github.com/google/go-containerregistry/pkg/name"
 )
 
 func (m *Manager) HistoricalProfiles(ctx context.Context, workflow domain.WorkflowDefinition, resources []domain.Resource, environments []domain.EnvironmentDefinition) []domain.ActivityResourceProfile {
-	m.mu.Lock()
-	source := m.state.WorkflowSources[workflow.Version.ID]
-	origin := m.state.HubURL
-	m.mu.Unlock()
-	if source.LocalHash == "" || source.HubOrigin != origin || source.PublicationID == "" || source.Version < 1 {
-		return nil
-	}
-	yaml, err := apirequests.FromDomain(workflow).YAML()
-	if err != nil || digest(yaml) != source.LocalHash {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	source, matchesStoredHash := m.resolvePlanningSource(ctx, workflow)
+	if source.PublicationID == "" {
+		return nil
+	}
+	origin := source.HubOrigin
 	var profiles []domain.ActivityResourceProfile
 	type cacheKey struct {
 		architecture, driver, model string
@@ -35,7 +28,7 @@ func (m *Manager) HistoricalProfiles(ctx context.Context, workflow domain.Workfl
 	for _, resource := range resources {
 		architecture := historyArchitecture(resource.Architecture)
 		driver := historyRuntime(resource.ID, environments)
-		if architecture == "" || driver == "" {
+		if (architecture == "" || driver == "") && (source.Timing == nil || len(source.Timing.Observed) == 0) {
 			continue
 		}
 		model, _ := resource.Metadata["cpuModel"].(string)
@@ -45,7 +38,7 @@ func (m *Manager) HistoricalProfiles(ctx context.Context, workflow domain.Workfl
 		key := cacheKey{architecture, driver, model, resource.CPUCores, resource.MemoryBytes}
 		request := historyProfilesForResource(workflow.Version, resource, architecture, driver, model)
 		estimates, known := byResourceShape[key]
-		if !known {
+		if !known && matchesStoredHash && architecture != "" && driver != "" {
 			estimates, _ = m.batchedActivityEstimates(ctx, historySourceURI(source.PublicationID, source.Version), origin, request, source.Reference)
 			byResourceShape[key] = estimates
 		}

@@ -4,11 +4,14 @@ import (
 	"context"
 
 	"github.com/UFFeScience/akoflow/internal/domain"
+	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
 )
 
 type ExecutionRequest struct {
-	PreflightID                       string `json:"preflightId,omitempty"`
-	AcknowledgeWarnings               bool   `json:"acknowledgeWarnings,omitempty"`
+	FileRetention                     *domainexecution.FileRetention           `json:"fileRetention,omitempty"`
+	ActivityFileRetention             map[string]domainexecution.FileRetention `json:"activityFileRetention,omitempty"`
+	PreflightID                       string                                   `json:"preflightId,omitempty"`
+	AcknowledgeWarnings               bool                                     `json:"acknowledgeWarnings,omitempty"`
 	Run                               domain.ExecutionRun
 	Plan                              domain.SchedulePlan
 	Workflow                          domain.WorkflowVersion

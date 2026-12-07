@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/UFFeScience/akoflow/internal/domain"
+	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
 	"gopkg.in/yaml.v3"
 )
 
@@ -217,6 +218,9 @@ func (request Workflow) Domain() (domain.WorkflowDefinition, error) {
 }
 
 func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID, typeID string, index int) (domain.Activity, error) {
+	if err := domainexecution.ValidateFileRetentionMetadata(value.Metadata); err != nil {
+		return domain.Activity{}, fmt.Errorf("activity %q: %w", value.Name, err)
+	}
 	cpu, err := cpuValue(value.CPULimit)
 	if err != nil {
 		return domain.Activity{}, fmt.Errorf("activity %q cpuLimit: %w", value.Name, err)

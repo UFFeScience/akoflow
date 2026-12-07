@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	apirequests "github.com/UFFeScience/akoflow/internal/api/requests"
 	"github.com/UFFeScience/akoflow/internal/domain"
 )
 
@@ -36,7 +35,8 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 		return nil, err
 	}
 	var averages map[string]observedAverage
-	if editedYAML == "" && selected == nil {
+	sameTiming := editedYAML == "" || sameTimingDefinition(definition.YAML, editedYAML, name)
+	if sameTiming && selected == nil {
 		averages = m.observedAverages(ctx, definition)
 	}
 	yaml := definition.YAML
@@ -54,24 +54,33 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 	if !json.Valid(data) {
 		return nil, failure(502, "source_invalid", "The daemon returned an invalid workflow import response.")
 	}
+	if err := m.saveImportedWorkflowSource(data, definition, sameTiming, editedYAML == "", choice, averages); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(data), nil
+}
+
+func (m *Manager) saveImportedWorkflowSource(data []byte, definition WorkflowDefinition, sameTiming, unchanged bool, choice *executionReferenceChoice, averages map[string]observedAverage) error {
 	var imported domain.WorkflowDefinition
 	publicationID, version := definition.PublicationID, definition.Version
 	if version > 0 && json.Unmarshal(data, &imported) == nil && imported.Version.ID != "" {
-		localYAML, err := apirequests.FromDomain(imported).YAML()
+		localYAML, err := timingDefinitionYAML(imported)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		m.mu.Lock()
 		if m.state.WorkflowSources == nil {
 			m.state.WorkflowSources = make(map[string]WorkflowSource)
 		}
 		localHash, executedHash := "", ""
-		if editedYAML == "" {
+		if sameTiming {
 			localHash = digest(localYAML)
+		}
+		if unchanged {
 			executedHash, err = workflowChecksum(imported, true)
 			if err != nil {
 				m.mu.Unlock()
-				return nil, err
+				return err
 			}
 		}
 		source := WorkflowSource{
@@ -82,7 +91,7 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 		if choice != nil {
 			source.Reference = &choice.ExecutionReference
 			source.ReferencePath = choice.publicationPath()
-			if editedYAML == "" {
+			if unchanged {
 				source.Timing = importedTiming(imported.Version, *choice)
 			}
 		}
@@ -91,10 +100,10 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 		saveErr := m.persistLocked()
 		m.mu.Unlock()
 		if saveErr != nil {
-			return nil, saveErr
+			return saveErr
 		}
 	}
-	return json.RawMessage(data), nil
+	return nil
 }
 
 func (m *Manager) chooseImportReference(ctx context.Context, definition WorkflowDefinition, hash, editedYAML string, selected *ExecutionReference) (*executionReferenceChoice, error) {

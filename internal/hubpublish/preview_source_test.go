@@ -80,3 +80,54 @@ func TestWorkflowChecksumIgnoresDerivedOCIImageButRejectsChangedCommand(t *testi
 		t.Fatalf("modified command preserved checksum: %v", err)
 	}
 }
+
+func TestImportedExecutionAcceptsReorderedDependencies(t *testing.T) {
+	const yaml = `name: original
+spec:
+  namespace: science
+  activities:
+    - name: prepare
+      command:
+        entrypoint: prepare
+        executable:
+          source: {type: oci, reference: "example.test/tool:1"}
+          delivery: {strategy: auto}
+    - name: stage
+      command:
+        entrypoint: stage
+        executable:
+          source: {type: oci, reference: "example.test/tool:1"}
+          delivery: {strategy: auto}
+    - name: analyze
+      command:
+        entrypoint: analyze
+        executable:
+          source: {type: oci, reference: "example.test/tool:1"}
+          delivery: {strategy: auto}
+      dependsOn: [stage, prepare]
+`
+	imported, err := parseImportedWorkflow(yaml, "local-study")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := workflowChecksum(imported, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported.Version.Dependencies[0], imported.Version.Dependencies[1] =
+		imported.Version.Dependencies[1], imported.Version.Dependencies[0]
+	executedHash, err := workflowChecksum(imported, true)
+	if err != nil || executedHash == hash {
+		t.Fatalf("expected the original checksum to differ after reordering: %v", err)
+	}
+	if !matchesReorderedImport(yaml, imported, hash) {
+		t.Fatal("the same definition with reordered dependencies should be shareable")
+	}
+	if matchesReorderedImport(yaml, imported, "different-import-hash") {
+		t.Fatal("an unverified import must not be accepted")
+	}
+	imported.Version.Activities[2].Command.Entrypoint = "different"
+	if matchesReorderedImport(yaml, imported, hash) {
+		t.Fatal("an edited command must require a fork")
+	}
+}

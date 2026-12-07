@@ -19,6 +19,11 @@ func timingDefinitionYAML(definition domain.WorkflowDefinition) ([]byte, error) 
 		delete(activity.Metadata, "workflowFileRetention")
 	}
 	request := apirequests.FromDomain(definition)
+	sortWorkflowDefinition(&request)
+	return request.YAML()
+}
+
+func sortWorkflowDefinition(request *apirequests.Workflow) {
 	for _, activity := range request.Spec.Activities {
 		sort.Strings(activity.DependsOn)
 	}
@@ -33,27 +38,16 @@ func timingDefinitionYAML(definition domain.WorkflowDefinition) ([]byte, error) 
 		if a.ConsumerActivity != b.ConsumerActivity {
 			return a.ConsumerActivity < b.ConsumerActivity
 		}
-		return a.LogicalName < b.LogicalName
+		if a.LogicalName != b.LogicalName {
+			return a.LogicalName < b.LogicalName
+		}
+		return a.SizeBytes < b.SizeBytes
 	})
-	return request.YAML()
 }
 
 func sameTimingDefinition(original, edited, name string) bool {
 	fingerprint := func(value string) string {
-		var input any
-		if yaml.Unmarshal([]byte(value), &input) != nil {
-			return ""
-		}
-		body, err := json.Marshal(input)
-		if err != nil {
-			return ""
-		}
-		var request apirequests.Workflow
-		if json.Unmarshal(body, &request) != nil {
-			return ""
-		}
-		request.Name = name
-		definition, err := request.Domain()
+		definition, err := parseImportedWorkflow(value, name)
 		if err != nil {
 			return ""
 		}
@@ -65,4 +59,42 @@ func sameTimingDefinition(original, edited, name string) bool {
 	}
 	base := fingerprint(original)
 	return base != "" && fingerprint(edited) == base
+}
+
+func parseImportedWorkflow(value, name string) (domain.WorkflowDefinition, error) {
+	var input any
+	if err := yaml.Unmarshal([]byte(value), &input); err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	body, err := json.Marshal(input)
+	if err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	var request apirequests.Workflow
+	if err := json.Unmarshal(body, &request); err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	request.Name = name
+	return request.Domain()
+}
+
+func matchesReorderedImport(pinnedYAML string, executed domain.WorkflowDefinition, importedHash string) bool {
+	pinned, err := parseImportedWorkflow(pinnedYAML, executed.Name)
+	if err != nil {
+		return false
+	}
+	pinnedHash, err := workflowChecksum(pinned, true)
+	if err != nil || pinnedHash != importedHash {
+		return false
+	}
+	pinnedDocument := apirequests.FromDomain(pinned)
+	executedDocument := apirequests.FromDomain(executed)
+	sortWorkflowDefinition(&pinnedDocument)
+	sortWorkflowDefinition(&executedDocument)
+	expected, err := executionWorkflowChecksum(pinnedDocument, true)
+	if err != nil {
+		return false
+	}
+	actual, err := executionWorkflowChecksum(executedDocument, true)
+	return err == nil && actual == expected
 }

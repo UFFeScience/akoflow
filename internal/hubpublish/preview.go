@@ -153,10 +153,16 @@ func (m *Manager) checkExecutionSourceLocked(ctx context.Context, runID string, 
 	if err != nil {
 		return err
 	}
-	if expected == "" || actual != expected {
-		return failure(409, "workflow_definition_mismatch", "The executed definition differs from the imported version. Fork the workflow to publish these changes.")
+	if err := m.verifyImportedDestinationLocked(ctx, capture, source, publicationID, version); err != nil {
+		return err
 	}
-	return m.verifyImportedDestinationLocked(ctx, capture, source, publicationID, version)
+	if expected != "" && actual == expected {
+		return nil
+	}
+	if source.ExecutedHash != "" && matchesReorderedImport(capture.yaml, executed, source.ExecutedHash) {
+		return nil
+	}
+	return failure(409, "workflow_definition_mismatch", "The executed definition differs from the imported version. Fork the workflow to publish these changes.")
 }
 
 func (m *Manager) executedDefinition(ctx context.Context, runID, versionID string) (domain.WorkflowDefinition, error) {
@@ -172,7 +178,10 @@ func (m *Manager) executedDefinition(ctx context.Context, runID, versionID strin
 }
 
 func workflowChecksum(definition domain.WorkflowDefinition, canonical bool) (string, error) {
-	document := apirequests.FromDomain(definition)
+	return executionWorkflowChecksum(apirequests.FromDomain(definition), canonical)
+}
+
+func executionWorkflowChecksum(document apirequests.Workflow, canonical bool) (string, error) {
 	for index := range document.Spec.Activities {
 		command := &document.Spec.Activities[index].Command
 		if command.Executable != nil && command.Executable.Source.Type == domain.ExecutableSourceOCI &&

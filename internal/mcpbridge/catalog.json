@@ -9025,6 +9025,7 @@
     "handler": "serveStatus",
     "description": "hub status. GET /akoflow-api/hub/status/. Uses the daemon API and its domain validation.",
     "query": [
+      "localOnly",
       "workflowVersionId"
     ]
   },

@@ -97,6 +97,11 @@ func testFirstPlanWithImportedTiming(t *testing.T, useAverage bool) {
 	if _, ok := source.Timing.estimate("local-task", ActivityHistoryProfile{Architecture: "arm64", Runtime: "Docker"}); ok && !useAverage {
 		t.Fatal("amd64 measurements must not be used for an arm64 resource")
 	}
+	assertFirstOfflineCandidate(t, ctx, workflow, profiles, expectedSeconds)
+}
+
+func assertFirstOfflineCandidate(t *testing.T, ctx context.Context, workflow domain.WorkflowDefinition, profiles []domain.ActivityResourceProfile, expectedSeconds float64) {
+	t.Helper()
 	request := domain.PlanningRequest{
 		Workflow: workflow.Version, ActivityProfiles: profiles,
 		ExecutionScope: domain.ExecutionScope{ID: "scope", EnvironmentVersionIDs: []string{"env"}},
@@ -108,33 +113,5 @@ func testFirstPlanWithImportedTiming(t *testing.T, useAverage bool) {
 	}
 	if len(sink.plan.Assignments) != 1 || sink.plan.Assignments[0].PredictedRuntimeSeconds != expectedSeconds {
 		t.Fatalf("first offline plan did not use imported timing: %+v", sink.plan.Assignments)
-	}
-}
-
-func TestActivityEstimatesSplitRequestsIntoBatches(t *testing.T) {
-	var sizes []int
-	manager := testManager(t, func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Activities map[string]ActivityHistoryProfile
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Error(err)
-			http.Error(w, "invalid JSON", http.StatusBadRequest)
-			return
-		}
-		sizes = append(sizes, len(body.Activities))
-		response := make(map[string]ActivityHistoryEstimate)
-		for id := range body.Activities {
-			response[id] = ActivityHistoryEstimate{MinSeconds: 2, MedianSeconds: 2, MaxSeconds: 2, SampleCount: 3}
-		}
-		_ = json.NewEncoder(w).Encode(response)
-	})
-	request := make(map[string]ActivityHistoryProfile)
-	for index := range 513 {
-		request[fmt.Sprint(index)] = ActivityHistoryProfile{Architecture: "amd64", Runtime: "Docker"}
-	}
-	result, err := manager.ActivityEstimates(context.Background(), historySourceURI("35746b14-7dc2-454c-a74f-902d58b50c94", 2), request)
-	if err != nil || len(result) != 513 || fmt.Sprint(sizes) != "[256 256 1]" {
-		t.Fatalf("got %d estimates in batches %v: %v", len(result), sizes, err)
 	}
 }

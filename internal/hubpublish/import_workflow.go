@@ -86,22 +86,7 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 				source.Timing = importedTiming(imported.Version, *choice)
 			}
 		}
-		if len(averages) > 0 {
-			names := make(map[string]int)
-			for _, activity := range imported.Version.Activities {
-				names[activity.Name]++
-			}
-			if source.Timing == nil {
-				source.Timing = &importedActivityTiming{}
-			}
-			source.Timing.Observed = make(map[string]observedAverage)
-			for _, activity := range imported.Version.Activities {
-				average := averages[activity.Name]
-				if names[activity.Name] == 1 && average.Seconds > 0 && average.Runs > 0 {
-					source.Timing.Observed[activity.ID] = average
-				}
-			}
-		}
+		source.Timing = withObservedAverages(source.Timing, imported.Version, averages)
 		m.state.WorkflowSources[imported.Version.ID] = source
 		saveErr := m.persistLocked()
 		m.mu.Unlock()

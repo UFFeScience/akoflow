@@ -75,3 +75,24 @@ func (timing *importedActivityTiming) estimate(activityID string, profile Activi
 		SampleCount:       1,
 	}, seconds > 0
 }
+
+func withObservedAverages(timing *importedActivityTiming, version domain.WorkflowVersion, averages map[string]observedAverage) *importedActivityTiming {
+	if len(averages) == 0 {
+		return timing
+	}
+	names := make(map[string]int)
+	for _, activity := range version.Activities {
+		names[activity.Name]++
+	}
+	if timing == nil {
+		timing = &importedActivityTiming{}
+	}
+	timing.Observed = make(map[string]observedAverage)
+	for _, activity := range version.Activities {
+		average := averages[activity.Name]
+		if names[activity.Name] == 1 && average.Seconds > 0 && average.Runs > 0 {
+			timing.Observed[activity.ID] = average
+		}
+	}
+	return timing
+}

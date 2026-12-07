@@ -111,7 +111,14 @@ func referenceHubHandler(t *testing.T, scenario, publicationID, sourceYAML, vers
 			counts.lookups++
 			switch scenario {
 			case "eligible reference":
-				fmt.Fprintf(w, `[{"experimentId":"incomplete","runId":"empty"},{"experimentId":"capture","runId":"observed","author":"researcher","machineLabel":"Lab CPU","path":%q,"activities":[{"name":"task","seconds":12}],"resources":[{"architecture":"amd64","runtime":"Docker"}]}]`, referencePath)
+				fmt.Fprintf(w, `[
+					{"experimentId":"incomplete","runId":"empty"},
+					{
+						"experimentId":"capture","runId":"observed","author":"researcher","machineLabel":"Lab CPU",
+						"path":%q,"activities":[{"name":"task","seconds":12}],
+						"resources":[{"architecture":"amd64","runtime":"Docker"}]
+					}
+				]`, referencePath)
 			case "unavailable history":
 				http.Error(w, "temporarily unavailable", 503)
 			default:

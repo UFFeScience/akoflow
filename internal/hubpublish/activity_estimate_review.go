@@ -113,7 +113,7 @@ func (m *Manager) reviewActivityEstimates(ctx context.Context, uri, hash, select
 		model = ""
 	}
 	profiles := historyProfilesForResource(workflow.Version, selected, historyArchitecture(selected.Architecture), historyRuntime(selected.ID, environments), model)
-	estimates, err := m.activityEstimates(ctx, historySourceURI(definition.PublicationID, definition.Version), definition.origin, profiles, reference)
+	estimates, err := m.batchedActivityEstimates(ctx, historySourceURI(definition.PublicationID, definition.Version), definition.origin, profiles, reference)
 	if err != nil {
 		return review, err
 	}

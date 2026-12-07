@@ -105,11 +105,13 @@ func referenceHubHandler(t *testing.T, scenario, publicationID, sourceYAML, vers
 			w.Header().Set("X-Akoflow-Workflow-Version", "2")
 			w.Header().Set("X-Akoflow-Publication-ID", publicationID)
 			fmt.Fprint(w, sourceYAML)
+		case versionPath + "/observed-activity-averages":
+			fmt.Fprint(w, `{"activities":{}}`)
 		case versionPath + "/execution-references":
 			counts.lookups++
 			switch scenario {
 			case "eligible reference":
-				fmt.Fprintf(w, `[{"experimentId":"incomplete","runId":"empty"},{"experimentId":"capture","runId":"observed","path":%q,"activities":[{"name":"task","seconds":12}]}]`, referencePath)
+				fmt.Fprintf(w, `[{"experimentId":"incomplete","runId":"empty"},{"experimentId":"capture","runId":"observed","author":"researcher","machineLabel":"Lab CPU","path":%q,"activities":[{"name":"task","seconds":12}],"resources":[{"architecture":"amd64","runtime":"Docker"}]}]`, referencePath)
 			case "unavailable history":
 				http.Error(w, "temporarily unavailable", 503)
 			default:

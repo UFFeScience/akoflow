@@ -33,9 +33,6 @@ func (m *Manager) HistoricalProfiles(ctx context.Context, workflow domain.Workfl
 	}
 	byResourceShape := make(map[cacheKey]map[string]ActivityHistoryEstimate)
 	for _, resource := range resources {
-		if ctx.Err() != nil {
-			break
-		}
 		architecture := historyArchitecture(resource.Architecture)
 		driver := historyRuntime(resource.ID, environments)
 		if architecture == "" || driver == "" {
@@ -46,18 +43,26 @@ func (m *Manager) HistoricalProfiles(ctx context.Context, workflow domain.Workfl
 			model = ""
 		}
 		key := cacheKey{architecture, driver, model, resource.CPUCores, resource.MemoryBytes}
+		request := historyProfilesForResource(workflow.Version, resource, architecture, driver, model)
 		estimates, known := byResourceShape[key]
 		if !known {
-			request := historyProfilesForResource(workflow.Version, resource, architecture, driver, model)
-			estimates, _ = m.activityEstimates(ctx, historySourceURI(source.PublicationID, source.Version), origin, request, source.Reference)
+			estimates, _ = m.batchedActivityEstimates(ctx, historySourceURI(source.PublicationID, source.Version), origin, request, source.Reference)
 			byResourceShape[key] = estimates
 		}
 		for _, activity := range workflow.Version.Activities {
 			estimate, found := estimates[historyActivityID(activity)]
-			if !found {
-				continue
+			if !found || (source.Timing != nil && source.Timing.Observed[activity.ID].Runs > 0) {
+				profile := request[historyActivityID(activity)]
+				estimate, found = source.Timing.estimate(activity.ID, profile)
+				if !found {
+					continue
+				}
 			}
 			metadata := map[string]any{"minSeconds": estimate.MinSeconds, "maxSeconds": estimate.MaxSeconds}
+			if source.Timing != nil && source.Timing.Observed[activity.ID].Runs > 0 {
+				metadata["estimateSource"] = "hub-observed-average"
+				metadata["sampleCount"] = estimate.SampleCount
+			}
 			if source.Reference != nil && estimate.SelectedReference {
 				reference := map[string]any{
 					"publicationId": source.PublicationID, "version": source.Version,

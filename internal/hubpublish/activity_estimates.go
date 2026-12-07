@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"time"
 )
@@ -58,7 +59,7 @@ type ActivityHistoryEstimate struct {
 }
 
 func (m *Manager) ActivityEstimates(ctx context.Context, uri string, activities map[string]ActivityHistoryProfile) (map[string]ActivityHistoryEstimate, error) {
-	return m.activityEstimates(ctx, uri, "", activities, nil)
+	return m.batchedActivityEstimates(ctx, uri, "", activities, nil)
 }
 
 func (m *Manager) activityEstimates(ctx context.Context, uri, expectedOrigin string, activities map[string]ActivityHistoryProfile, reference *ExecutionReference) (map[string]ActivityHistoryEstimate, error) {
@@ -95,6 +96,27 @@ func (m *Manager) activityEstimates(ctx context.Context, uri, expectedOrigin str
 		}
 	}
 	return estimates, nil
+}
+
+func (m *Manager) batchedActivityEstimates(ctx context.Context, uri, origin string, activities map[string]ActivityHistoryProfile, reference *ExecutionReference) (map[string]ActivityHistoryEstimate, error) {
+	const batchLimit = 256
+	result := make(map[string]ActivityHistoryEstimate)
+	batch := make(map[string]ActivityHistoryProfile, batchLimit)
+	fetch := func() error {
+		estimates, err := m.activityEstimates(ctx, uri, origin, batch, reference)
+		maps.Copy(result, estimates)
+		clear(batch)
+		return err
+	}
+	for id, profile := range activities {
+		batch[id] = profile
+		if len(batch) == batchLimit {
+			if err := fetch(); err != nil {
+				return result, err
+			}
+		}
+	}
+	return result, fetch()
 }
 
 func (m *Manager) historyRequest(ctx context.Context, expectedOrigin, method, path string, body, result any) error {

@@ -57,3 +57,16 @@ func TestHEFTUsesHistoricalPreparationWithParallelDependencies(t *testing.T) {
 		}
 	}
 }
+
+func TestDurationPrefersLocalTypeHistoryOverHubActivityTiming(t *testing.T) {
+	activity := domain.Activity{ID: "task", ActivityTypeID: "task-type"}
+	resource := domain.Resource{ID: "node"}
+	hub := domain.ActivityResourceProfile{ActivityID: "task", ResourceID: "node", Source: "hub-history", RuntimeSeconds: 12}
+	local := domain.ActivityResourceProfile{ActivityTypeID: "task-type", ResourceID: "node", RuntimeSeconds: 7}
+	if got := duration(activity, resource, []domain.ActivityResourceProfile{hub, local}); got != 7 {
+		t.Fatalf("local type history must take precedence, got %v", got)
+	}
+	if got := duration(activity, resource, []domain.ActivityResourceProfile{hub}); got != 12 {
+		t.Fatalf("expected Hub fallback, got %v", got)
+	}
+}

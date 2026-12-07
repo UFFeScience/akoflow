@@ -647,6 +647,9 @@ func (m *moModel) loadRuntimes() error {
 		if a.Simulation != nil {
 			base = a.Simulation.DurationSeconds
 		}
+		if seconds, ok := a.Metadata["defaultEstimatedSeconds"].(float64); ok && seconds > 0 && moFinite(seconds) {
+			base, hasEstimate = seconds, true
+		}
 		if !moFinite(base) || base < 0 {
 			return fmt.Errorf("invalid duration for %q", a.ID)
 		}

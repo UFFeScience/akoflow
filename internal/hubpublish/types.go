@@ -48,15 +48,16 @@ type Identity struct {
 	ExpiresAt       time.Time `json:"expiresAt"`
 }
 type WorkflowSource struct {
-	Reference     *ExecutionReference `json:"reference,omitempty"`
-	ReferencePath string              `json:"referencePath,omitempty"`
-	URI           string              `json:"uri,omitempty"`
-	ExecutedHash  string              `json:"executedHash,omitempty"`
-	LocalHash     string              `json:"localHash,omitempty"`
-	HubOrigin     string              `json:"hubOrigin,omitempty"`
-	PublicationID string              `json:"publicationId"`
-	Version       int                 `json:"version"`
-	Hash          string              `json:"hash"`
+	Timing        *importedActivityTiming `json:"timing,omitempty"`
+	Reference     *ExecutionReference     `json:"reference,omitempty"`
+	ReferencePath string                  `json:"referencePath,omitempty"`
+	URI           string                  `json:"uri,omitempty"`
+	ExecutedHash  string                  `json:"executedHash,omitempty"`
+	LocalHash     string                  `json:"localHash,omitempty"`
+	HubOrigin     string                  `json:"hubOrigin,omitempty"`
+	PublicationID string                  `json:"publicationId"`
+	Version       int                     `json:"version"`
+	Hash          string                  `json:"hash"`
 }
 
 type Status struct {

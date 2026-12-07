@@ -65,13 +65,14 @@ func decodeBoundedRequest(w http.ResponseWriter, r *http.Request, value any, lim
 	return nil
 }
 func (m *Manager) serveStatus(w http.ResponseWriter, r *http.Request) {
-	value, err := m.Status(r.Context())
-	if err == nil {
-		m.mu.Lock()
-		source, ok := m.state.WorkflowSources[r.URL.Query().Get("workflowVersionId")]
-		m.mu.Unlock()
-		if ok && source.HubOrigin == value.HubURL {
-			value.WorkflowSource = &WorkflowSource{PublicationID: source.PublicationID, Version: source.Version, Hash: source.Hash, URI: source.URI}
+	m.mu.Lock()
+	value, err := m.statusLocked(r.Context(), r.URL.Query().Get("localOnly") != "true")
+	source, ok := m.state.WorkflowSources[r.URL.Query().Get("workflowVersionId")]
+	m.mu.Unlock()
+	if err == nil && ok && source.HubOrigin == value.HubURL {
+		value.WorkflowSource = &WorkflowSource{
+			PublicationID: source.PublicationID, Version: source.Version, Hash: source.Hash,
+			URI: source.URI, Timing: source.Timing, Reference: source.Reference,
 		}
 	}
 	respond(w, value, err)

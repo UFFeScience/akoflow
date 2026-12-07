@@ -14,14 +14,16 @@ import (
 )
 
 type WorkflowDefinition struct {
-	origin        string
-	Publication   string `json:"publication,omitempty"`
-	Owner         string `json:"owner,omitempty"`
-	PublicationID string `json:"publicationId,omitempty"`
-	URI           string `json:"uri"`
-	Version       int    `json:"version"`
-	YAML          string `json:"yaml"`
-	Hash          string `json:"hash"`
+	origin           string
+	Publication      string                     `json:"publication,omitempty"`
+	Owner            string                     `json:"owner,omitempty"`
+	PublicationID    string                     `json:"publicationId,omitempty"`
+	URI              string                     `json:"uri"`
+	Version          int                        `json:"version"`
+	YAML             string                     `json:"yaml"`
+	Hash             string                     `json:"hash"`
+	DefaultReference *executionReferenceChoice  `json:"defaultReference,omitempty"`
+	ObservedAverages map[string]observedAverage `json:"observedAverages,omitempty"`
 }
 
 func (m *Manager) WorkflowDefinition(ctx context.Context, uri string) (WorkflowDefinition, error) {

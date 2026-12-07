@@ -31,14 +31,13 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 	if editedYAML != "" && expectedHash == "" {
 		return nil, failure(422, "workflow_source_required", "Review a Hub version before importing an edited copy.")
 	}
-	var referencePath string
-	if selected == nil && editedYAML == "" {
-		selected, referencePath = m.defaultImportReference(ctx, definition)
-	} else {
-		referencePath, err = m.importReferencePath(ctx, definition, expectedHash, selected)
-	}
+	choice, err := m.chooseImportReference(ctx, definition, expectedHash, editedYAML, selected)
 	if err != nil {
 		return nil, err
+	}
+	var averages map[string]observedAverage
+	if editedYAML == "" && selected == nil {
+		averages = m.observedAverages(ctx, definition)
 	}
 	yaml := definition.YAML
 	if editedYAML != "" {
@@ -75,11 +74,35 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 				return nil, err
 			}
 		}
-		m.state.WorkflowSources[imported.Version.ID] = WorkflowSource{
+		source := WorkflowSource{
 			PublicationID: publicationID, Version: version, Hash: definition.Hash, LocalHash: localHash,
-			HubOrigin: definition.origin, URI: definition.URI, Reference: selected, ReferencePath: referencePath,
+			HubOrigin: definition.origin, URI: definition.URI,
 			ExecutedHash: executedHash,
 		}
+		if choice != nil {
+			source.Reference = &choice.ExecutionReference
+			source.ReferencePath = choice.publicationPath()
+			if editedYAML == "" {
+				source.Timing = importedTiming(imported.Version, *choice)
+			}
+		}
+		if len(averages) > 0 {
+			names := make(map[string]int)
+			for _, activity := range imported.Version.Activities {
+				names[activity.Name]++
+			}
+			if source.Timing == nil {
+				source.Timing = &importedActivityTiming{}
+			}
+			source.Timing.Observed = make(map[string]observedAverage)
+			for _, activity := range imported.Version.Activities {
+				average := averages[activity.Name]
+				if names[activity.Name] == 1 && average.Seconds > 0 && average.Runs > 0 {
+					source.Timing.Observed[activity.ID] = average
+				}
+			}
+		}
+		m.state.WorkflowSources[imported.Version.ID] = source
 		saveErr := m.persistLocked()
 		m.mu.Unlock()
 		if saveErr != nil {
@@ -89,41 +112,32 @@ func (m *Manager) importWorkflow(ctx context.Context, uri, name, expectedHash, e
 	return json.RawMessage(data), nil
 }
 
-func (m *Manager) importReferencePath(ctx context.Context, definition WorkflowDefinition, expectedHash string, selected *ExecutionReference) (string, error) {
-	if selected == nil {
-		return "", nil
+func (m *Manager) chooseImportReference(ctx context.Context, definition WorkflowDefinition, hash, editedYAML string, selected *ExecutionReference) (*executionReferenceChoice, error) {
+	if selected == nil && (editedYAML != "" || definition.PublicationID == "" || definition.Version < 1) {
+		return nil, nil
 	}
-	if expectedHash == "" || definition.PublicationID == "" || !validImportReference(*selected) {
-		return "", failure(422, "invalid_execution_reference", "Select an execution from the reviewed Hub version.")
-	}
-	references, err := m.importReferences(ctx, definition)
-	if err != nil {
-		return "", err
-	}
-	for _, reference := range references {
-		if reference.ExecutionReference != *selected {
-			continue
-		}
-		return reference.publicationPath(), nil
-	}
-	return "", failure(422, "invalid_execution_reference", "This execution is no longer eligible. Choose another reference.")
-}
-
-func (m *Manager) defaultImportReference(ctx context.Context, definition WorkflowDefinition) (*ExecutionReference, string) {
-	if definition.PublicationID == "" || definition.Version < 1 {
-		return nil, ""
+	if selected != nil && (hash == "" || definition.PublicationID == "" || !validImportReference(*selected)) {
+		return nil, failure(422, "invalid_execution_reference", "Select an execution from the reviewed Hub version.")
 	}
 	references, err := m.importReferences(ctx, definition)
 	if err != nil {
-		return nil, ""
+		if selected == nil {
+			return nil, nil
+		}
+		return nil, err
 	}
 	for _, reference := range references {
-		if !validImportReference(reference.ExecutionReference) || len(reference.Activities) == 0 {
-			continue
+		if selected != nil && reference.ExecutionReference == *selected {
+			return &reference, nil
 		}
-		return &reference.ExecutionReference, reference.publicationPath()
+		if selected == nil && validImportReference(reference.ExecutionReference) && len(reference.Activities) > 0 {
+			return &reference, nil
+		}
 	}
-	return nil, ""
+	if selected != nil {
+		return nil, failure(422, "invalid_execution_reference", "This execution is no longer eligible. Choose another reference.")
+	}
+	return nil, nil
 }
 
 func (m *Manager) importReferences(ctx context.Context, definition WorkflowDefinition) ([]executionReferenceChoice, error) {

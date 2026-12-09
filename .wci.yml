@@ -1,0 +1,21 @@
+name: AkôFlow
+headline: Plan and run containerized scientific workflows across local, cloud, and HPC environments.
+description: >-
+  AkôFlow is an open-source workflow system developed by the UFFeScience
+  research group at Fluminense Federal University (UFF), Brazil. It lets users
+  define workflows, compare execution plans, run activities on configured local,
+  Kubernetes, or Slurm resources, and inspect execution provenance.
+website: https://akoflow.com/
+language: Go
+documentation:
+  general: https://uffescience.ic.uff.br/akoflow/docs/getting-started/
+  installation: https://uffescience.ic.uff.br/akoflow/docs/installation/
+  tutorial: https://akoflow.com/docs/guides/workflows/first-local-run/
+execution_environment:
+  interfaces:
+    - Desktop GUI
+    - REST API
+    - MCP
+  resource_managers:
+    - Kubernetes
+    - Slurm

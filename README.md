@@ -30,8 +30,6 @@ the data, on elastic cloud capacity, or on HPC nodes. Docker and Singularity
 containers let the same workflow definition move across environments. AkôFlow
 captures provenance so you can trace how and where each result was produced.
 
-[![AkôFlow capabilities: define workflows, connect activities, simulate and compare plans, run executions, record provenance, and publish results to the Hub](docs/static/img/brand/akoflow-capabilities.png)](https://akoflow.com/docs/getting-started/)
-
 ## AkôFlow Hub
 
 Explore published workflows, compare recorded executions, and open a workflow

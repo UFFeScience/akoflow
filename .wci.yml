@@ -1,5 +1,6 @@
 name: AkôFlow
-headline: 'Run everywhere with minimal effort: containerized scientific workflows across the computing continuum.'
+headline: >-
+  Run everywhere with minimal effort: containerized scientific workflows across the computing continuum.
 description: >-
   AkôFlow is an open-source engine for executing containerized scientific workflows
   across the computing continuum. Developed by the UFFeScience research group at

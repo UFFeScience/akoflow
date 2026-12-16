@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/static/img/brand/akoflow-readme-banner.png" alt="AkôFlow Desktop: scientific workflows across cloud, HPC, and on-premises environments" width="100%" />
+  <img src="docs/static/img/brand/akoflow-brand-banner.png" alt="AkôFlow" width="100%" />
 
   # AkôFlow
 

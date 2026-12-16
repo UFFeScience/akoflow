@@ -1,10 +1,16 @@
 name: AkôFlow
-headline: Plan and run containerized scientific workflows across local, cloud, and HPC environments.
+headline: 'Run everywhere with minimal effort: containerized scientific workflows across the computing continuum.'
 description: >-
-  AkôFlow is an open-source workflow system developed by the UFFeScience
-  research group at Fluminense Federal University (UFF), Brazil. It lets users
-  define workflows, compare execution plans, run activities on configured local,
-  Kubernetes, or Slurm resources, and inspect execution provenance.
+  AkôFlow is an open-source engine for executing containerized scientific workflows
+  across the computing continuum. Developed by the UFFeScience research group at
+  Universidade Federal Fluminense (UFF), Brazil, it treats edge devices, local machines,
+  Kubernetes clusters in the cloud and Slurm-managed HPC systems as a single set of
+  execution resources. Users define a workflow once, then compare scheduling plans that
+  assign its activities to different parts of the continuum. Each activity can execute
+  where it fits best, i.e., close to the data, on elastic cloud capacity, or on HPC nodes.
+  Because activities run in containers (Docker or Singularity), a workflow moves between
+  environments without being rewritten. AkôFlow also captures provenance, so users can
+  trace how and where each result was produced.
 website: https://akoflow.com/
 language: Go
 documentation:

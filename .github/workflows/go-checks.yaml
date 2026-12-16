@@ -23,6 +23,9 @@ permissions:
 jobs:
   test:
     name: Test daemon
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,8 +45,10 @@ jobs:
             coverage.out
             coverage-summary.txt
       - name: Upload coverage to Codecov
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: codecov/codecov-action@v5
         with:
           files: ./coverage.out
           flags: backend
-          fail_ci_if_error: false
+          use_oidc: true
+          fail_ci_if_error: true

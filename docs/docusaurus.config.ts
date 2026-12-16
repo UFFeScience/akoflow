@@ -131,6 +131,7 @@ const config: Config = {
       "@docusaurus/plugin-client-redirects",
       {
         redirects: [
+          { from: "/docs", to: "/docs/getting-started/" },
           { from: "/docs/examples", to: "/docs/showcase/" },
           { from: "/docs/user-guide", to: "/docs/getting-started/" },
           {

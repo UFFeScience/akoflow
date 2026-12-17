@@ -32,37 +32,92 @@
 - Never use the `codex/` prefix or append descriptive suffixes.
 - Identify the issue before creating a branch. If one issue spans multiple repositories, use the same branch name in each repository.
 
-## Ecosystem contracts
+## Ecosystem architecture
 
-- Start with [Ecosystem architecture](README.md#ecosystem-architecture) and
-  [Daemon package boundaries](internal/README.md). Confirm the Git remote of
-  each checkout before making cross-repository changes.
-- When changing API payloads or execution states, check affected Desktop
-  callers, supported daemon versions, and the Hub's release-sourced Desktop
-  components when they consume the changed data.
-- When changing publication, import, or image builds, verify the image,
-  inputs, artifacts, and archived build context from a clean target runner.
-- Keep plans, simulated estimates, and observed execution evidence distinct.
-  Preserve scheduler versions and parameters in comparisons and exports.
-- Use execution events for run counts, Hub connections for authenticated
-  accounts, registrations for reporting installations, and release
-  distribution metrics for downloads. Trace missing files to their object
-  store, registry, or showcase host.
-- Verify diagnostic changes from the originating renderer or API failure
-  through Hub persistence, including sanitized context and run correlation
-  where available.
+| Repository | Ownership |
+| --- | --- |
+| [akoflow](https://github.com/UFFeScience/akoflow) | Go daemon, HTTP API, CLI, control plane, schedulers, execution providers, and documentation site. The daemon starts in `cmd/server` and the CLI in `cmd/akoflow`. |
+| [akoflow-desktop](https://github.com/UFFeScience/akoflow-desktop) | Electron and React client, instance selection, and local runtime bootstrap. |
+| [akoflow-hub](https://github.com/UFFeScience/akoflow-hub) | Web application and API for workflow publication, experiment results, execution sharing, and usage telemetry. |
+| [akoflow-examples](https://github.com/UFFeScience/akoflow-examples) | Runnable workflow definitions and their supporting files. |
+| [S3 uploader](https://github.com/UFFeScience/akoflow-driver-s3-uploader), [GCS uploader](https://github.com/UFFeScience/akoflow-driver-gcs-uploader), [Dataverse uploader](https://github.com/UFFeScience/akoflow-driver-dataverse-uploader) | Standalone containerized upload utilities. |
 
-## Desktop layout
+Check the Git remote to identify a checkout. Local directory names can differ
+from repository names. See the [daemon package boundaries](internal/README.md)
+for ownership within the Go codebase.
 
-- Follow the [Desktop contribution guide](https://github.com/UFFeScience/akoflow-desktop/blob/main/AGENTS.md)
-  for changes to Desktop routes, details, or drawers.
-- Reuse the shared `ActivityInformationSide` wrapper. Keep it mounted, use
-  `open` for visibility, and retain content through the closing animation.
-  Preserve full height, focus handling, keyboard dismissal, and motion
-  preferences.
-- Route details under the owning entity. Link owners and children separately
-  in aggregate views. Reuse shared breadcrumbs and place `BackNavigation`
-  immediately after them with the logical parent as fallback.
-- Use tabs for sibling views of one entity. Put provisioning controls and
-  history on the resource page and resolve links through persisted
-  relationships for records with legacy identifiers.
+### Desktop, daemon, and Hub contracts
+
+The Desktop renderer requests infrastructure operations through the daemon
+API. Electron main handles local Desktop bootstrap, including detection of
+Docker and Compose and startup of the pinned runtime stack. When changing API
+fields or execution states, verify the renderer against the daemon versions
+it is expected to use. For example, a daemon with strict JSON decoding can
+reject a request containing an unfamiliar field such as `fileRetention`.
+
+The Hub incorporates selected Desktop execution components. Its
+[Desktop source configuration](https://github.com/UFFeScience/akoflow-hub/blob/main/desktop-source.json)
+tracks the release channel of this repository. When changing a shared
+execution view or its data, check the version consumed by the Hub and the
+published data it renders.
+
+### Publication and reproducible execution
+
+A published workflow version describes the workflow. Running it on another
+machine also requires that the target runner can obtain the executable image,
+input data, and any other referenced artifacts. A prebuilt image already
+contains files added by its Dockerfile. For example, if a Dockerfile copies
+`benchmark.py` into the image, pulling that image supplies the script.
+Rebuilding requires access to the original build context, which the daemon
+resolves from its archived context by digest. Verify portability by importing
+the publication and running it on a runner with an empty image cache.
+
+A scheduling plan records placement and scheduling decisions. A simulation
+estimates behavior under a specified topology, resource profiles, and model
+parameters. A real run records observed events, timings, and outputs. When
+comparing scheduler results, record the scheduler and its configuration,
+including the version or variant used in comparisons involving AkôScore and
+PRISM-CC. Label simulated and measured evidence explicitly.
+
+### Records, telemetry, and storage
+
+- A daemon run, a published workflow version, an experiment result, and an
+  execution share are different records. Use the execution event source when
+  counting starts, completions, or failures. The Hub catalog covers published
+  records, while the daemon also has local workflows and runs.
+- Desktop connections identify authenticated Hub accounts. Telemetry identifies
+  reporting installations, and one installation can report multiple versions
+  over time. Use release distribution metrics for downloads and telemetry
+  registrations for installations that began reporting.
+- Execution provenance tracks how results were produced. Desktop renderer
+  errors and failed daemon API calls follow separate diagnostic paths. When
+  changing diagnostics, verify the persisted event and its correlation with
+  the run where available. Sanitize error messages and stack traces before
+  transmission.
+- In the Hub deployment, PostgreSQL holds application records and MinIO provides
+  S3-compatible object storage. Container images may come from a scientific
+  registry. Hosted showcase files and backups have their own storage and
+  lifecycle. When a published page opens but a file or image fails to load,
+  trace the reference to the service that serves that object.
+
+### Desktop layout and navigation
+
+- Use the shared `ActivityInformationSide` for side menus and detail drawers.
+  Keep it mounted, control visibility with `open`, and retain the previous
+  selection during the closing animation. Preserve full-height layout, focus,
+  keyboard dismissal, and reduced-motion behavior.
+- Route details under their owning entity. A provisioning operation belongs to
+  its resource at `/resources/:resourceId/provisioning/:instanceId`. Aggregate
+  lists show the owner and child as separate links so either can be opened
+  directly.
+- Show the full ownership chain in breadcrumbs. Link the ancestors and render
+  the current page as text. Use `CloudEnvironmentBreadcrumbs` or
+  `DetailBreadcrumbs`, followed immediately by `BackNavigation` with the
+  logical parent as its fallback.
+- Use tabs for sibling views of one entity. Keep environment provisioning as
+  an index and put provisioning actions, configuration, instances, and
+  operation history on the owning cloud resource page. Resolve legacy IDs
+  through persisted relationships so links still reach the correct details.
+
+See the [Desktop contribution guide](https://github.com/UFFeScience/akoflow-desktop/blob/main/AGENTS.md)
+for the implementation rules.

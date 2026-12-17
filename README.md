@@ -9,6 +9,7 @@
   <a href="https://akoflow.com/docs/getting-started/"><img src="https://img.shields.io/badge/docs-Full%20documentation-111111" alt="AkôFlow documentation" /></a>
   <a href="https://github.com/UFFeScience/akoflow/actions/workflows/docs-checks.yaml"><img src="https://github.com/UFFeScience/akoflow/actions/workflows/docs-checks.yaml/badge.svg?branch=main" alt="Documentation checks" /></a>
   <a href="https://github.com/UFFeScience/akoflow/actions/workflows/go-checks.yaml"><img src="https://github.com/UFFeScience/akoflow/actions/workflows/go-checks.yaml/badge.svg?branch=main" alt="Backend Go tests" /></a>
+  <a href="https://app.codecov.io/gh/UFFeScience/akoflow"><img src="https://codecov.io/gh/UFFeScience/akoflow/branch/main/graph/badge.svg" alt="Backend test coverage" /></a>
 </div>
 
 <br />

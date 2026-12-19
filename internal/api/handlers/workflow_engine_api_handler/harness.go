@@ -302,13 +302,7 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, targ
 	}
 	batch := HarnessBatch{Workflow: wf, WorkflowID: run.WorkflowID, Step: step.Index, EnvironmentID: run.Request.EnvironmentID, PriorRuns: prior, Mode: run.Request.Mode}
 	batch.target = target
-	if run.Request.MaxEstimatedCost != nil {
-		left := *run.Request.MaxEstimatedCost
-		for _, previous := range run.Steps[:len(run.Steps)-1] {
-			left -= previous.EstimatedCost
-		}
-		batch.CostLeft = &left
-	}
+	batch.CostLeft = run.Request.RemainingCost(run.Steps[:len(run.Steps)-1])
 	record := func(result HarnessBatchResult) {
 		step.WorkflowID, step.PlanID = result.WorkflowID, result.PlanID
 		if step.WorkflowID != "" {

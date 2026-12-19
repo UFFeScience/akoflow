@@ -15,6 +15,19 @@ func exampleCatalog() []Template {
 	return []Template{{Name: "load"}, {Name: "train", DependsOn: []string{"load"}}, {Name: "compare", DependsOn: []string{"train"}}}
 }
 
+func TestRemainingCostRespectsDecimalBudgetBoundaries(t *testing.T) {
+	request := exampleRequest()
+	require.Nil(t, request.RemainingCost(nil))
+	limit := 0.3
+	request.MaxEstimatedCost = &limit
+	steps := []Step{{EstimatedCost: 0.1}, {EstimatedCost: 0.1}, {EstimatedCost: 0.1}}
+	require.Equal(t, 0.1, *request.RemainingCost(steps[:2]))
+	require.Zero(t, *request.RemainingCost(steps))
+	steps[2].EstimatedCost = 0.100000000000001
+	require.Negative(t, *request.RemainingCost(steps))
+	require.Equal(t, 0.3, limit)
+}
+
 func TestRequest(t *testing.T) {
 	r := exampleRequest()
 	p, err := r.Validate()

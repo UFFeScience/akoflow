@@ -3,11 +3,32 @@ package harness
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/UFFeScience/akoflow/internal/domain/workflow"
 )
+
+// RemainingCost subtracts the decimal values recorded in the journal. Rounding
+// after each step could reject a final 0.1 estimate on a 0.3 budget.
+func (r Request) RemainingCost(completed []Step) *float64 {
+	if r.MaxEstimatedCost == nil {
+		return nil
+	}
+	decimal := func(value float64) *big.Rat {
+		// Request validation and plan admission reject non-finite estimates.
+		n, _ := new(big.Rat).SetString(strconv.FormatFloat(value, 'g', -1, 64))
+		return n
+	}
+	left := decimal(*r.MaxEstimatedCost)
+	for _, step := range completed {
+		left.Sub(left, decimal(step.EstimatedCost))
+	}
+	value, _ := left.Float64()
+	return &value
+}
 
 func (r Request) Validate() (Profile, error) {
 	var selected Profile

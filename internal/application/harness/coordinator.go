@@ -184,10 +184,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 		r.WorkflowID = current.WorkflowID
 		completed := History{Activities: current.Activities, Observation: current.Observation}
 		s.History = append(s.History, completed.forModel())
-		if s.EstimatedCostLeft != nil {
-			remaining := *s.EstimatedCostLeft - current.EstimatedCost
-			s.EstimatedCostLeft = &remaining
-		}
+		s.EstimatedCostLeft = r.Request.RemainingCost(r.Steps)
 		s.StepsLeft--
 		for _, node := range current.Activities {
 			s.ActivitiesLeft -= max(1, node.ActivityCount)

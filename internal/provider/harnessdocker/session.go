@@ -95,5 +95,14 @@ func (s *Session) Decide(state harness.State) (harness.Decision, error) {
 	if dec.Decode(&d) != nil || dec.Decode(new(any)) != io.EOF {
 		return d, harness.ErrFormat
 	}
+	for _, a := range d.Actions {
+		if len(state.Containers) > 0 {
+			if a.Template != "" {
+				return harness.Decision{}, harness.ErrFormat
+			}
+		} else if a.Command != "" || a.Image != "" || a.Name != "" {
+			return harness.Decision{}, harness.ErrFormat
+		}
+	}
 	return d, nil
 }

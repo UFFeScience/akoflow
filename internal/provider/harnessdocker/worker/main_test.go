@@ -18,7 +18,7 @@ func TestConversation(t *testing.T) {
 	var p plan
 	dec := json.NewDecoder(&out)
 	require.NoError(t, dec.Decode(&p))
-	require.Equal(t, []action{{"a"}}, p.Actions)
+	require.Equal(t, []action{{Template: "a"}}, p.Actions)
 	require.False(t, p.Done)
 	var q struct {
 		System string
@@ -34,7 +34,7 @@ func TestParallelAndBounded(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"profile":{"id":"parallel"},"history":[{"activities":[{"template":"a"}]}],"catalog":[{"name":"a"},{"name":"b","dependsOn":["a"]},{"name":"c","dependsOn":["a"]}],"activitiesLeft":2}`), &s))
 	p := baseline(s)
 	require.True(t, p.Done)
-	require.Equal(t, []action{{"b"}, {"c"}}, p.Actions)
+	require.Equal(t, []action{{Template: "b"}, {Template: "c"}}, p.Actions)
 	s.ActivitiesLeft = 1
 	s.Profile.ID = "balanced"
 	require.Len(t, baseline(s).Actions, 1)

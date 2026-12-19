@@ -1,20 +1,17 @@
 package httpserver
 
 import (
-	"github.com/UFFeScience/akoflow/internal/application/ports"
 	"net"
 	"net/http"
 
+	"github.com/UFFeScience/akoflow/internal/api/handlers/workflow_engine_api_handler"
+	"github.com/UFFeScience/akoflow/internal/application/ports"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/config"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/instancearchive"
 	"github.com/UFFeScience/akoflow/internal/mcpcontrol"
 )
 
-func managedMCPRoutes(next http.Handler, address string, security SecurityOptions, settings config.Settings, auditStores ...ports.AuditStore) (http.Handler, func(), error) {
-	var auditStore ports.AuditStore
-	if len(auditStores) > 0 {
-		auditStore = auditStores[0]
-	}
+func managedMCPRoutes(next http.Handler, address string, security SecurityOptions, settings config.Settings, auditStore ports.AuditStore, engine *workflow_engine_api_handler.Handler) (http.Handler, func(), error) {
 	var legacy http.Handler
 	closeLegacy := func() {}
 	if settings.MCPEnabled {
@@ -33,12 +30,17 @@ func managedMCPRoutes(next http.Handler, address string, security SecurityOption
 		host = "127.0.0.1"
 	}
 	directory := mcpcontrol.StateDirectory(settings.MCPStateDirectory, instancearchive.ResolveDatabasePath())
-	manager, err := mcpcontrol.New(mcpcontrol.Options{
+	options := mcpcontrol.Options{
 		Audit:    auditStore,
 		APIURL:   "http://" + net.JoinHostPort(host, port) + "/akoflow-api",
 		APIToken: security.BearerToken, Directory: directory,
 		InitiallyEnabled: settings.MCPEnabled, Legacy: legacy,
-	})
+	}
+	if providers := engine.ChatProviders(); providers != nil {
+		options.ChatInstance = engine.CurrentChatInstance
+		options.Chat = providers
+	}
+	manager, err := mcpcontrol.New(options)
 	if err != nil {
 		closeLegacy()
 		return nil, nil, err

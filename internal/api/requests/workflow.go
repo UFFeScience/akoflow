@@ -3,12 +3,13 @@ package requests
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/UFFeScience/akoflow/internal/domain"
 	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
+	"github.com/UFFeScience/akoflow/internal/domain/workflow"
 	"gopkg.in/yaml.v3"
 )
 
@@ -101,6 +102,23 @@ func FromDomain(definition domain.WorkflowDefinition) Workflow {
 // FromDomain also serves existing stored checksums, whose document must stay stable.
 func PortableWorkflow(definition domain.WorkflowDefinition) Workflow {
 	request := FromDomain(definition)
+	if request.Spec.Flow == nil {
+		for i := range request.Spec.Activities {
+			item := &request.Spec.Activities[i]
+			// The domain stores output paths in metadata. Domain() reads the
+			// authored field when a copy or a new version is saved.
+			switch outputs := item.Metadata["expectedOutputs"].(type) {
+			case []string:
+				item.ExpectedOutputs = append([]string(nil), outputs...)
+			case []any:
+				for _, entry := range outputs {
+					if path, ok := entry.(string); ok {
+						item.ExpectedOutputs = append(item.ExpectedOutputs, path)
+					}
+				}
+			}
+		}
+	}
 	for _, activityType := range definition.Types {
 		if activityType.ID == versionPrefix(definition)+"-activity" {
 			request.Spec.Image = activityType.DefaultImage
@@ -149,6 +167,7 @@ type StoragePolicy struct {
 }
 
 type WorkflowActivity struct {
+	orderOnly         []string
 	authoredScript    *string
 	settings          string
 	Execution         *ExecutionSettings         `json:"execution,omitempty"`
@@ -268,9 +287,8 @@ func (request Workflow) buildDefinition(source []byte, templates []scheduleTempl
 			if !exists {
 				return domain.WorkflowDefinition{}, fmt.Errorf("activity %q depends on unknown activity %q", value.Name, predecessor)
 			}
-			definition.Version.Dependencies = append(definition.Version.Dependencies, domain.ActivityDependency{
-				ActivityID: activity.ID, DependsOnActivityID: predecessorID, Type: "control",
-			})
+			edge := value.precedence(activity.ID, predecessor, predecessorID)
+			definition.Version.Dependencies = append(definition.Version.Dependencies, edge)
 		}
 	}
 	for _, value := range request.Spec.DataDependencies {
@@ -288,6 +306,14 @@ func (request Workflow) buildDefinition(source []byte, templates []scheduleTempl
 		})
 	}
 	return definition, nil
+}
+
+func (a WorkflowActivity) precedence(id, parent, parentID string) domain.ActivityDependency {
+	edge := domain.ActivityDependency{ActivityID: id, DependsOnActivityID: parentID, Type: "control"}
+	if slices.Contains(a.orderOnly, parent) {
+		edge.Type = workflow.OrderOnly
+	}
+	return edge
 }
 
 func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID, typeID string, index int) (domain.Activity, error) {
@@ -358,15 +384,7 @@ func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID,
 	}, nil
 }
 
-func identifier(value string) string {
-	value = strings.ToLower(strings.TrimSpace(value))
-	return strings.Trim(strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' {
-			return r
-		}
-		return '-'
-	}, value), "-")
-}
+func identifier(value string) string { return workflow.Identifier(value) }
 
 func cpuValue(value string) (float64, error) {
 	if value == "" {

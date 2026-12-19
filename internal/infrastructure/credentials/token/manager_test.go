@@ -52,3 +52,43 @@ func TestManagerReportsCredentialDirectoryFailure(t *testing.T) {
 		t.Fatalf("directory error=%v", err)
 	}
 }
+
+func TestRotateLoadAndDelete(t *testing.T) {
+	directory := t.TempDir()
+	manager := New(directory)
+	for _, value := range []string{"first", "second"} {
+		if _, err := manager.Save("provider", value); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := New(directory).Load("provider"); err != nil || got != value {
+			t.Fatalf("load=%q err=%v", got, err)
+		}
+	}
+	if _, err := manager.Load("../provider"); err == nil {
+		t.Fatal("invalid read accepted")
+	}
+	if err := manager.Delete("../provider"); err == nil {
+		t.Fatal("invalid deletion accepted")
+	}
+	for range 2 {
+		if err := manager.Delete("provider"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := manager.Load("provider"); !os.IsNotExist(err) {
+		t.Fatalf("credential remains: %v", err)
+	}
+}
+
+func TestReplaceFailureRemovesTemporaryFile(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Mkdir(filepath.Join(directory, "provider.token"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(directory).Save("provider", "abc"); err == nil {
+		t.Fatal("replaced directory with token")
+	}
+	if entries, err := os.ReadDir(directory); err != nil || len(entries) != 1 {
+		t.Fatalf("unexpected entries %v (%v)", entries, err)
+	}
+}

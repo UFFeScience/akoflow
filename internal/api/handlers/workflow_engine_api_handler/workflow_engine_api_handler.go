@@ -28,6 +28,8 @@ import (
 	apirequests "github.com/UFFeScience/akoflow/internal/api/requests"
 	applicationbuild "github.com/UFFeScience/akoflow/internal/application/build"
 	applicationexecution "github.com/UFFeScience/akoflow/internal/application/execution"
+	"github.com/UFFeScience/akoflow/internal/application/harness"
+	"github.com/UFFeScience/akoflow/internal/application/harnessprovider"
 	"github.com/UFFeScience/akoflow/internal/application/installationhealth"
 	applicationconfiguration "github.com/UFFeScience/akoflow/internal/application/machineconfiguration"
 	"github.com/UFFeScience/akoflow/internal/application/ports"
@@ -156,6 +158,8 @@ type DockerArtifactRequest struct {
 }
 
 type Dependencies struct {
+	HarnessProviders    *harnessprovider.Client
+	Harnesses           *harness.Coordinator
 	Search              ports.GlobalSearch
 	Environments        ports.EnvironmentCatalog
 	Workflows           ports.WorkflowStore
@@ -198,6 +202,8 @@ type Dependencies struct {
 }
 
 type Handler struct {
+	harnessProviders    *harnessprovider.Client
+	harnesses           *harness.Coordinator
 	supportObservations *supportbundle.Collector
 	installationHealth  *installationhealth.Monitor
 	executionSchedules  *recurring.Coordinator
@@ -251,9 +257,11 @@ func New(dependencies Dependencies) (*Handler, error) {
 		return nil, fmt.Errorf("workflow API dependencies are required")
 	}
 	return &Handler{
-		dockerHub:    dockerhub.New(),
-		search:       dependencies.Search,
-		environments: dependencies.Environments, workflows: dependencies.Workflows,
+		harnessProviders: dependencies.HarnessProviders,
+		harnesses:        dependencies.Harnesses,
+		dockerHub:        dockerhub.New(),
+		search:           dependencies.Search,
+		environments:     dependencies.Environments, workflows: dependencies.Workflows,
 		plans: dependencies.Plans, events: dependencies.Events,
 		validator: dependencies.Validator, executions: dependencies.Executions,
 		executionCommands: dependencies.ExecutionCommands, queue: dependencies.Queue,
@@ -490,7 +498,16 @@ func (h *Handler) FactoryReset(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.factoryReset(r.Context()); err != nil {
+	if h.harnesses != nil {
+		err = h.harnesses.ResetIfIdle(r.Context(), h.factoryReset)
+	} else {
+		err = h.factoryReset(r.Context())
+	}
+	if errors.Is(err, harness.ErrResetActive) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err)
 		return
 	}
@@ -1331,7 +1348,7 @@ func (h *Handler) GetExecution(w http.ResponseWriter, r *http.Request) {
 		"run": run, "activities": tasks, "dataTransfers": transfers,
 		"activityAttempts": activityAttempts, "handles": handles, "events": events,
 	}
-	h.addActivityTestContext(r.Context(), run.ID, response)
+	h.addExecutionSubsetContext(r.Context(), run.ID, response)
 	if err := h.addExecutionState(r.Context(), run.ID, response, monitor); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
@@ -2766,6 +2783,10 @@ func (h *Handler) CreateExecution(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &request) {
 		return
 	}
+	if request.HarnessInputs != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("harness inputs require a supervised batch"))
+		return
+	}
 	if request.ActivityTest != nil {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("activity tests require a reviewed source attempt"))
 		return
@@ -2860,21 +2881,8 @@ func (h *Handler) CancelExecution(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, fmt.Errorf("execution run %q is already %s", runID, run.Status))
 		return
 	}
-	if _, err := h.queue.CancelByAggregate(r.Context(), "execution_run", runID, time.Now().UTC()); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	for _, task := range tasks {
-		if task.Status != domain.TaskRunning && task.Status != domain.TaskPreparing {
-			continue
-		}
-		if h.activityInterrupter != nil {
-			_, _ = h.activityInterrupter.Interrupt(r.Context(), runID, task.ActivityID)
-		}
-	}
-	const reason = "Cancelled by user"
-	if err := h.executionCommands.CancelRun(r.Context(), runID, reason); err != nil {
-		writeError(w, http.StatusConflict, err)
+	if status, err := h.stopExecution(r.Context(), runID, tasks, "Cancelled by user"); err != nil {
+		writeError(w, status, err)
 		return
 	}
 	cancelled, err := h.executions.FindRun(r.Context(), runID)
@@ -2883,6 +2891,24 @@ func (h *Handler) CancelExecution(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, cancelled)
+}
+
+func (h *Handler) stopExecution(ctx context.Context, runID string, tasks []domain.TaskExecution, reason string) (int, error) {
+	if _, err := h.queue.CancelByAggregate(ctx, "execution_run", runID, time.Now().UTC()); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	for _, task := range tasks {
+		if task.Status != domain.TaskRunning && task.Status != domain.TaskPreparing {
+			continue
+		}
+		if h.activityInterrupter != nil {
+			_, _ = h.activityInterrupter.Interrupt(ctx, runID, task.ActivityID)
+		}
+	}
+	if err := h.executionCommands.CancelRun(ctx, runID, reason); err != nil {
+		return http.StatusConflict, err
+	}
+	return http.StatusOK, nil
 }
 
 type executionRecoveryPreview struct {
@@ -2989,7 +3015,7 @@ func recoveryProducerIDs(workflow domain.WorkflowVersion, activityID string) []s
 		}
 	}
 	for _, dependency := range workflow.Dependencies {
-		if dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
+		if dependency.TransfersWorkspace() && dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
 			seen[dependency.DependsOnActivityID] = true
 			result = append(result, dependency.DependsOnActivityID)
 		}

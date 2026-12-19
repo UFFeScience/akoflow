@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/UFFeScience/akoflow/internal/application/ports"
@@ -12,17 +13,23 @@ import (
 )
 
 func ProjectActivityTestRequest(original ports.ExecutionRequest, runID string, graph ActivityTestGraph) (ports.ExecutionRequest, error) {
-	if runID == "" || runID == original.Run.ID || len(graph.RunActivityIDs) == 0 {
-		return ports.ExecutionRequest{}, fmt.Errorf("an activity test requires a separate run and at least one activity")
+	return ProjectExecutionSubset(original, runID, domain.ExecutionModeReal, graph.RunActivityIDs)
+}
+
+// ProjectExecutionSubset keeps the published workflow and plan intact while
+// limiting this run to its own activities and their internal edges.
+func ProjectExecutionSubset(original ports.ExecutionRequest, runID string, mode domain.ExecutionMode, ids []string) (ports.ExecutionRequest, error) {
+	if runID == "" || runID == original.Run.ID || len(ids) == 0 {
+		return ports.ExecutionRequest{}, fmt.Errorf("a separate run and at least one activity are required")
 	}
-	included := make(map[string]bool, len(graph.RunActivityIDs))
-	for _, id := range graph.RunActivityIDs {
+	included := make(map[string]bool, len(ids))
+	for _, id := range ids {
 		included[id] = true
 	}
 
 	request := original
 	request.Run = domain.ExecutionRun{
-		ID: runID, Mode: domain.ExecutionModeReal, Seed: original.Run.Seed,
+		ID: runID, Mode: mode, Seed: original.Run.Seed,
 		Status: domain.ExecutionRunCreated, SchedulePlanID: original.Plan.ID,
 		ActivityCount: len(included),
 	}
@@ -30,6 +37,7 @@ func ProjectActivityTestRequest(original ports.ExecutionRequest, runID string, g
 	request.AcknowledgeWarnings = false
 	request.Recovery = nil
 	request.ActivityTest = nil
+	request.HarnessInputs = nil
 	request.RuntimeAllocations = nil
 	request.PreparationRequirementsByActivity = nil
 	request.Workflow.Activities = nil
@@ -61,7 +69,7 @@ func ProjectActivityTestRequest(original ports.ExecutionRequest, runID string, g
 	request.Plan.AssignmentCount = len(request.Plan.Assignments)
 
 	if len(request.Workflow.Activities) != len(included) {
-		return ports.ExecutionRequest{}, fmt.Errorf("the test includes an activity outside the original workflow")
+		return ports.ExecutionRequest{}, fmt.Errorf("the run includes an activity outside the original workflow")
 	}
 	if err := ValidateRequest(request); err != nil {
 		return ports.ExecutionRequest{}, err
@@ -69,7 +77,11 @@ func ProjectActivityTestRequest(original ports.ExecutionRequest, runID string, g
 	return request, nil
 }
 
-func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, runID, activityID string) (domain.TransferLocation, error) {
+func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, input *ports.RecordedWorkspaceInput, isolated bool) (domain.TransferLocation, error) {
+	runID, activityID := input.RunID, input.ProducerActivityID
+	if (isolated || input.OutputsOnly) && !validIsolatedWorkspace(runID, activityID) {
+		return domain.TransferLocation{}, fmt.Errorf("invalid recorded workspace identity")
+	}
 	store := s.workspaceStore()
 	if store == nil {
 		return domain.TransferLocation{}, fmt.Errorf("recorded workspace storage is unavailable")
@@ -82,6 +94,20 @@ func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, runID, activit
 		workspace.SealedAt == nil || workspace.LastError != "" ||
 		(workspace.State != domain.WorkspaceSealed && workspace.State != domain.WorkspaceReleasable) {
 		return domain.TransferLocation{}, fmt.Errorf("recorded workspace for %q is unavailable", activityID)
+	}
+	if isolated || input.OutputsOnly {
+		outputs, err := workspace.DependencyOutputs(runID, activityID)
+		if err != nil {
+			return domain.TransferLocation{}, err
+		}
+		expected := workspace.Manifest.Final
+		if input.OutputsOnly {
+			expected = outputs
+		}
+		if !slices.Equal(input.Entries, expected) {
+			return domain.TransferLocation{}, fmt.Errorf("recorded workspace inventory changed for %q", activityID)
+		}
+		input.OutputsOnly, input.Entries = true, outputs
 	}
 	stored, err := url.Parse(workspace.URI)
 	if err != nil || stored.Scheme == "" {

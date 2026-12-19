@@ -12,6 +12,7 @@ services:
       # Override both values in .env for any shared or production deployment.
       AKOFLOW_API_TOKEN: ${AKOFLOW_API_TOKEN:-akoflow-development-token}
       AKOFLOW_API_ALLOWED_ORIGINS: ${AKOFLOW_API_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+      AKOFLOW_OLLAMA_URL: ${AKOFLOW_OLLAMA_URL:-}
 
       AKOFLOW_MCP_ENABLED: ${AKOFLOW_MCP_ENABLED:-false}
       AKOFLOW_MCP_TOKEN: ${AKOFLOW_MCP_TOKEN:-}
@@ -43,6 +44,9 @@ services:
       # and SLURM allocation rules.
       AKOFLOW_CONSOLE_ENABLED: ${AKOFLOW_CONSOLE_ENABLED:-true}
       BUILDKIT_HOST: tcp://buildkitd:1234
+    # Docker Engine on Linux needs a host alias for a host-side Ollama.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - .:/app
       - go-module-cache:/go/pkg/mod

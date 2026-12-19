@@ -68,6 +68,7 @@ func NewMux(workflowEngine *workflow_engine_api_handler.Handler) *http.ServeMux 
 	mux.HandleFunc("POST /akoflow-api/provenance/sql/", http_config.KernelHandler(workflowEngine.QueryProvenanceSQL))
 	mux.HandleFunc("GET /akoflow-api/provenance/sql/schema/", http_config.KernelHandler(workflowEngine.GetProvenanceSchema))
 	mux.HandleFunc("POST /akoflow-api/provenance/sql/explain/", http_config.KernelHandler(workflowEngine.ExplainProvenanceSQL))
+	registerHarnessRoutes(mux, workflowEngine)
 	registerConsoleRoutes(mux, workflowEngine)
 	registerSSHKeyRoutes(mux, workflowEngine)
 	mux.HandleFunc("POST /akoflow-api/kubernetes-tokens/", http_config.KernelHandler(workflowEngine.SaveKubernetesToken))
@@ -259,7 +260,7 @@ func ServeSecure(ctx context.Context, address string, workflowEngine *workflow_e
 
 	settings := config.Load()
 	auditStore = telemetryAuditStore(cleanupCtx, auditStore, routes, security)
-	handler, closeMCP, err := managedMCPRoutes(handler, address, security, settings, auditStore)
+	handler, closeMCP, err := managedMCPRoutes(handler, address, security, settings, auditStore, workflowEngine)
 	if err != nil {
 		return err
 	}

@@ -110,7 +110,7 @@ func (s *Coordinator) Create(
 		}
 		return nil, err
 	}
-	resources, err := s.Resources.List(ctx)
+	resources, err := s.sessionResources(ctx, session, *scope, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +426,11 @@ func (s *Coordinator) buildRequest(
 	if err != nil || topology == nil {
 		return domain.PlanningRequest{}, fmt.Errorf("load network topology: %w", err)
 	}
-	allResources, err := s.Resources.List(ctx)
+	definitions, err := s.Environments.List(ctx)
+	if err != nil {
+		return domain.PlanningRequest{}, err
+	}
+	allResources, err := s.sessionResources(ctx, session, *scope, definitions)
 	if err != nil {
 		return domain.PlanningRequest{}, err
 	}
@@ -441,10 +445,6 @@ func (s *Coordinator) buildRequest(
 		}
 	}
 	if err := applyWorkspaceBudgetSnapshot(resources, session.Configuration["workspaceStorageBudgetSnapshot"]); err != nil {
-		return domain.PlanningRequest{}, err
-	}
-	definitions, err := s.Environments.List(ctx)
-	if err != nil {
 		return domain.PlanningRequest{}, err
 	}
 	environments := []domain.EnvironmentVersion{}

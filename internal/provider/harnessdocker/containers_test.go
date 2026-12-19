@@ -81,14 +81,14 @@ func TestContainerWorkerModes(t *testing.T) {
 	require.Equal(t, []string{"eval"}, nodes[1].DependsOn)
 }
 
-// Optional local model check. Validate the proposed command without running it.
-func TestContainerProposalOllama(t *testing.T) {
+func localAuthor(t *testing.T) harness.Agent {
+	t.Helper()
 	model := os.Getenv("AKOFLOW_TEST_HARNESS_OLLAMA_MODEL")
 	if model == "" {
 		t.Skip("set AKOFLOW_TEST_HARNESS_OLLAMA_MODEL to test a local model with the Docker worker")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	provider := harnessprovider.New(token.New(t.TempDir()))
 	_, err := provider.Connect(ctx, harnessprovider.Ollama, "", "")
 	require.NoError(t, err)
@@ -96,7 +96,13 @@ func TestContainerProposalOllama(t *testing.T) {
 	require.NoError(t, err)
 	agent, err := Open(ctx, uuid.NewString(), complete)
 	require.NoError(t, err)
-	defer agent.Close()
+	t.Cleanup(agent.Close)
+	return agent
+}
+
+// Optional local model checks. Validate proposals without running commands.
+func TestContainerProposalOllama(t *testing.T) {
+	agent := localAuthor(t)
 	state := containerState()
 	d, err := agent.Decide(state)
 	require.NoError(t, err)
@@ -108,4 +114,38 @@ func TestContainerProposalOllama(t *testing.T) {
 	require.Contains(t, nodes[0].Command, "greeting.txt")
 	require.Contains(t, nodes[0].Command, "hello")
 	require.True(t, d.Done)
+}
+
+func TestContainerTwoStepProposalOllama(t *testing.T) {
+	agent := localAuthor(t)
+	s := containerState()
+	s.Goal = "Crie um arquivo com os números 4, 6 e 8, um em cada linha. Na segunda atividade some os valores do arquivo e imprima o total. Finalize após as duas atividades."
+	s.Mode, s.ActivitiesLeft, s.StepsLeft = "compose", 2, 2
+	s.Capacity = []harness.Capacity{}
+	var filename string
+	for i := range 2 {
+		d, err := agent.Decide(s)
+		require.NoError(t, err)
+		nodes, err := s.Expand(d)
+		require.NoError(t, err)
+		require.Len(t, nodes, 1)
+		if i == 0 {
+			for _, value := range []string{"4", "6", "8"} {
+				require.Contains(t, nodes[0].Command, value)
+			}
+			_, output, ok := strings.Cut(nodes[0].Command, ">")
+			require.True(t, ok)
+			filename = strings.Trim(strings.TrimSpace(output), "'\"")
+			require.NotEmpty(t, filename)
+			require.Empty(t, nodes[0].DependsOn)
+			require.False(t, d.Done)
+		} else {
+			require.Equal(t, []string{s.History[0].Activities[0].Name}, nodes[0].DependsOn)
+			require.Contains(t, nodes[0].Command, filename)
+			require.True(t, d.Done)
+		}
+		s.StepsLeft--
+		s.ActivitiesLeft--
+		s.History = append(s.History, harness.History{Activities: nodes, Observation: "Saved DAG with 1 activities. No execution requested."})
+	}
 }

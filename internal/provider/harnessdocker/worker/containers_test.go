@@ -65,20 +65,25 @@ func TestContainerPromptKeepsFeedbackAndOmitsCommands(t *testing.T) {
 		"mode":"execute","profile":{"id":"cautious"},"stepsLeft":1,"activitiesLeft":1,"maxPerTemplate":1,"secondsLeft":60,
 		"capacity":[{"count":1,"cpu":4}],"estimatedCostLeft":0,"correction":"choose a new name",
 		"history":[{"activities":[{"name":"evaluate","template":"INTERNAL_TEMPLATE","image":"alpine:3.20",
-			"command":"echo PRIVATE_COMMAND","dependsOn":["prepare"]}],"observation":"activity[1].score=0.82"}]
+			"command":"echo PRIVATE_EDIT > edited.txt","proposedCommand":"echo PRIVATE_COMMAND > score.txt","dependsOn":["prepare"]}],"observation":"activity[1].score=0.82"}]
 	}}`
 	var out bytes.Buffer
 	require.ErrorIs(t, serve(strings.NewReader(request), &out), io.EOF)
 	var response struct {
 		System string
-		Prompt struct{ Workflow snapshot }
+		Prompt struct {
+			Workflow  snapshot
+			Workspace []struct{ Files, DependsOn []string }
+		}
 	}
-	for _, excluded := range []string{"readyNow", "INTERNAL_TEMPLATE", "PRIVATE_COMMAND", "Never write shell commands"} {
+	for _, excluded := range []string{"readyNow", "INTERNAL_TEMPLATE", "PRIVATE_COMMAND", "PRIVATE_EDIT", "edited.txt", "Never write shell commands"} {
 		require.NotContains(t, out.String(), excluded)
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &response))
 	require.Contains(t, response.System, "sh -c")
 	require.Contains(t, response.System, "workflow.containers")
+	require.Contains(t, response.System, "Generate step 2")
+	require.Contains(t, response.System, "FINAL step")
 	require.Contains(t, response.System, "dependsOn")
 	s := response.Prompt.Workflow
 	require.Equal(t, "report", s.Goal)
@@ -95,4 +100,32 @@ func TestContainerPromptKeepsFeedbackAndOmitsCommands(t *testing.T) {
 	require.Equal(t, "activity[1].score=0.82", s.History[0].Observation)
 	require.Equal(t, "evaluate", s.History[0].Activities[0].Name)
 	require.Equal(t, []string{"prepare"}, s.History[0].Activities[0].DependsOn)
+	require.Equal(t, []string{"score.txt"}, s.History[0].Activities[0].OutputFiles)
+	require.Len(t, response.Prompt.Workspace, 1)
+	require.Equal(t, []string{"score.txt"}, response.Prompt.Workspace[0].Files)
+	require.Equal(t, []string{"evaluate"}, response.Prompt.Workspace[0].DependsOn)
+}
+
+func TestOutputHintsUseOnlySimpleRedirections(t *testing.T) {
+	var previous pastActivity
+	require.NoError(t, json.Unmarshal([]byte(`{"command":"printf ok > report.txt && echo next >> report.txt && printf hi 1> 'other.csv'"}`), &previous))
+	require.Equal(t, []string{"report.txt", "other.csv"}, previous.OutputFiles)
+	require.NoError(t, json.Unmarshal([]byte(`{"command":"echo output > /absolute && echo hi > ../other && echo value > $VARIABLE"}`), &previous))
+	require.Empty(t, previous.OutputFiles)
+	require.Error(t, json.Unmarshal([]byte(`{"command":false}`), &previous))
+}
+
+func TestGenerationRulesReflectTheRemainingWork(t *testing.T) {
+	var state snapshot
+	state.Profile.ID = "cautious"
+	state.ActivitiesLeft, state.StepsLeft = 2, 2
+	rules := containerRules(state)
+	require.Contains(t, rules, "exactly one activity")
+	require.Contains(t, rules, "first part of the goal")
+	require.NotContains(t, rules, "FINAL step")
+	state.StepsLeft = 1
+	require.Equal(t, singleActivityInstruction, containerRules(state))
+	state.Profile.ID = "parallel"
+	require.Contains(t, containerRules(state), "FINAL step")
+	require.NotContains(t, containerRules(state), "exactly one activity")
 }

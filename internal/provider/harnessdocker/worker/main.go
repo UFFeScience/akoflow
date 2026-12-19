@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -16,6 +17,41 @@ type template struct {
 	ActivityCount int      `json:"activityCount"`
 	Name          string   `json:"name"`
 	DependsOn     []string `json:"dependsOn"`
+}
+
+type pastActivity struct {
+	Template    string   `json:"template,omitempty"`
+	Name        string   `json:"name"`
+	Image       string   `json:"image"`
+	DependsOn   []string `json:"dependsOn"`
+	OutputFiles []string `json:"outputFiles,omitempty"`
+}
+
+var redirectedFile = regexp.MustCompile(`(?:^|[[:space:]])1?>>?[[:space:]]*["']?([a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})["']?(?:$|[[:space:];|&])`)
+
+// Keep simple file names so a later step can consume the right output.
+// Neither the command nor edits made by the reviewer belong in the prompt.
+func (a *pastActivity) UnmarshalJSON(data []byte) error {
+	type activity pastActivity
+	var input struct {
+		activity
+		Command         string `json:"command"`
+		ProposedCommand string `json:"proposedCommand"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	*a = pastActivity(input.activity)
+	original := input.ProposedCommand
+	if original == "" {
+		original = input.Command
+	}
+	for _, match := range redirectedFile.FindAllStringSubmatch(original, 16) {
+		if !slices.Contains(a.OutputFiles, match[1]) {
+			a.OutputFiles = append(a.OutputFiles, match[1])
+		}
+	}
+	return nil
 }
 
 type snapshot struct {
@@ -36,13 +72,8 @@ type snapshot struct {
 		ID string `json:"id"`
 	} `json:"profile"`
 	History []struct {
-		Observation string `json:"observation"`
-		Activities  []struct {
-			Template  string   `json:"template,omitempty"`
-			Name      string   `json:"name"`
-			Image     string   `json:"image"`
-			DependsOn []string `json:"dependsOn"`
-		} `json:"activities"`
+		Observation string         `json:"observation"`
+		Activities  []pastActivity `json:"activities"`
 	} `json:"history"`
 }
 
@@ -187,31 +218,66 @@ Optional dependsOn contains additional earlier activity names only. repeat count
 When the proposed batch achieves the goal set done=true. If already achieved, return actions=[] and done=true.
 If a correction is provided, fix the invalid choice. On the first step choose at least one ready template.`
 
-const containerInstruction = `Build the next activities for workflow.goal. Return JSON only.
-Use the exact names, commands and files in the goal when specified. Copy image from workflow.containers.
-Each command runs via sh -c in its own container. Write a portable shell command up to 4096 bytes, with relative paths.
+const containerInstruction = `Return JSON for the NEXT step of workflow.goal. Adapt the examples to the actual goal and allowed image.
+Example for writing a text file then counting its lines. These are two separate answers.
+First: {"reason":"write two lines","actions":[{"name":"write-lines","image":"alpine:3.20","dependsOn":[],"command":"printf '%s\\n' 'a' 'b' > lines.txt"}],"done":false}
+Next: {"reason":"count lines","actions":[{"name":"count-lines","image":"alpine:3.20","dependsOn":["write-lines"],"command":"awk 'END { print NR }' lines.txt"}],"done":true}
+Copy image exactly from workflow.containers. Use requested names and files. Each name must be unique, 1-63 lowercase letters, digits or internal hyphens.
+Commands run via sh -c. Use up to 4096 bytes of portable shell and relative paths. Use printf with one argument per line for multiline files.
 Use installed tools only. No secrets, network, installs, host access or container management.
-List direct predecessors in dependsOn. Their files appear in the working directory. Use only distinct names from history or earlier in this batch.
-History is completed work. Do not repeat it. Use numeric observations as data to choose the next activities.
-For measured feedback print a line like AKOFLOW_METRIC count=42. Never invent results.
-Respect stepsLeft, activitiesLeft, estimatedCostLeft, time and capacity. For cautious, return only one activity.
-Optional repeat creates independent copies (name, name-2, ...), limited by maxPerTemplate and activitiesLeft.
-If correction is present, fix the invalid proposal. Start with at least one action.
-Each name must be unique and contain 1-63 lowercase letters, digits or internal hyphens. No underscores or spaces.
-Output schema: {"reason":"short explanation","actions":[{"name":"task","image":"exact allowed image","command":"shell command","dependsOn":[]}],"done":true}.
-Set done=true if these actions fulfill the goal. For partial work that needs another step set done=false.
-If history already satisfies the goal, return actions=[] and done=true.`
+History is COMPLETED. Do not repeat it. The workspace lists available files. For each file you read, copy its dependsOn into your activity.
+Use distinct dependencies from history or earlier in this batch. Numeric observations are data. For measured results you may print AKOFLOW_METRIC count=42.
+Respect stepsLeft, activitiesLeft, estimatedCostLeft, time and capacity. Optional repeat creates independent copies up to maxPerTemplate.
+Fix any correction. Set done=true if these actions fulfill the goal. If history already fulfills it, return actions=[] and done=true.`
+
+func containerRules(s snapshot) string {
+	if len(s.History) == 0 && (s.ActivitiesLeft == 1 || s.Profile.ID == "cautious" && s.StepsLeft == 1) {
+		return singleActivityInstruction
+	}
+	rules := containerInstruction
+	if s.Profile.ID == "cautious" || s.ActivitiesLeft == 1 {
+		rules += "\nProvide exactly one activity in this answer."
+	}
+	if len(s.History) == 0 {
+		rules += "\nStart with the first part of the goal. Use dependsOn=[] for the first activity."
+	} else {
+		rules += fmt.Sprintf("\nYou have completed %d step(s). Continue from the existing outputs. Generate step %d now.", len(s.History), len(s.History)+1)
+		rules += "\nBefore writing command, copy dependsOn from workspace for each input file. Without that dependency, the file is missing."
+	}
+	if s.StepsLeft == 1 || s.ActivitiesLeft == 1 {
+		rules += "\nThis is your FINAL step. Finish the remaining part of the goal and set done=true."
+	}
+	return rules
+}
+
+const singleActivityInstruction = `Build a single activity for workflow.goal. Return one JSON object only.
+Copy the exact requested activity name and filenames from the goal. Choose image exactly from workflow.containers.
+Use 1-63 lowercase letters, digits or internal hyphens for name. Use dependsOn=[] because this is the first activity.
+The command runs via sh -c in the chosen container. Use up to 4096 bytes of portable shell and relative paths.
+Use installed tools only. No secrets, network, installs, host access or container management.
+For multiline files use printf '%s\\n' with one argument per line. Respect estimatedCostLeft, time and capacity.
+Fix any correction. This is the only step, so finish the goal and set done=true.
+Output schema: {"reason":"short explanation","actions":[{"name":"task","image":"exact allowed image","dependsOn":[],"command":"shell command"}],"done":true}.`
 
 func modelRequest(s snapshot, raw json.RawMessage) map[string]any {
 	if len(s.Containers) > 0 {
 		// Only the bounded history fields in snapshot go to the model.
 		// In particular, never send earlier commands back to a provider.
+		var workspace []map[string]any
 		for _, step := range s.History {
 			for i := range step.Activities {
 				step.Activities[i].Template = ""
+				a := step.Activities[i]
+				if len(a.OutputFiles) > 0 {
+					workspace = append(workspace, map[string]any{"files": a.OutputFiles, "dependsOn": []string{a.Name}})
+				}
 			}
 		}
-		return map[string]any{"system": containerInstruction, "prompt": map[string]any{"workflow": s}}
+		prompt := map[string]any{"workflow": s}
+		if len(workspace) > 0 {
+			prompt["workspace"] = workspace
+		}
+		return map[string]any{"system": containerRules(s), "prompt": prompt}
 	}
 	ready, _ := frontier(s, s.MaxPerTemplate)
 	prompt := map[string]any{"workflow": raw, "readyNow": ready}

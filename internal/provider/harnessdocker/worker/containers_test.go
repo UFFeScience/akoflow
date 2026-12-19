@@ -65,7 +65,7 @@ func TestContainerPromptKeepsFeedbackAndOmitsCommands(t *testing.T) {
 		"mode":"execute","profile":{"id":"cautious"},"stepsLeft":1,"activitiesLeft":1,"maxPerTemplate":1,"secondsLeft":60,
 		"capacity":[{"count":1,"cpu":4}],"estimatedCostLeft":0,"correction":"choose a new name",
 		"history":[{"activities":[{"name":"evaluate","template":"INTERNAL_TEMPLATE","image":"alpine:3.20",
-			"command":"echo PRIVATE_EDIT > edited.txt","proposedCommand":"echo PRIVATE_COMMAND > score.txt","dependsOn":["prepare"]}],"observation":"activity[1].score=0.82"}]
+			"outputFiles":["score.txt"],"dependsOn":["prepare"]}],"observation":"activity[1].score=0.82"}]
 	}}`
 	var out bytes.Buffer
 	require.ErrorIs(t, serve(strings.NewReader(request), &out), io.EOF)
@@ -76,7 +76,7 @@ func TestContainerPromptKeepsFeedbackAndOmitsCommands(t *testing.T) {
 			Workspace []struct{ Files, DependsOn []string }
 		}
 	}
-	for _, excluded := range []string{"readyNow", "INTERNAL_TEMPLATE", "PRIVATE_COMMAND", "PRIVATE_EDIT", "edited.txt", "Never write shell commands"} {
+	for _, excluded := range []string{"readyNow", "INTERNAL_TEMPLATE", "Never write shell commands"} {
 		require.NotContains(t, out.String(), excluded)
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &response))
@@ -106,13 +106,25 @@ func TestContainerPromptKeepsFeedbackAndOmitsCommands(t *testing.T) {
 	require.Equal(t, []string{"evaluate"}, response.Prompt.Workspace[0].DependsOn)
 }
 
-func TestOutputHintsUseOnlySimpleRedirections(t *testing.T) {
+func TestWorkerDoesNotInferFileNamesFromRawCommands(t *testing.T) {
 	var previous pastActivity
-	require.NoError(t, json.Unmarshal([]byte(`{"command":"printf ok > report.txt && echo next >> report.txt && printf hi 1> 'other.csv'"}`), &previous))
-	require.Equal(t, []string{"report.txt", "other.csv"}, previous.OutputFiles)
-	require.NoError(t, json.Unmarshal([]byte(`{"command":"echo output > /absolute && echo hi > ../other && echo value > $VARIABLE"}`), &previous))
+	require.NoError(t, json.Unmarshal([]byte(`{"proposedCommand":"echo old > old.txt","command":"echo edit > edited.txt"}`), &previous))
 	require.Empty(t, previous.OutputFiles)
-	require.Error(t, json.Unmarshal([]byte(`{"command":false}`), &previous))
+}
+
+func TestMalformedOutputHintsDoNotGenerateModelRequests(t *testing.T) {
+	const request = `{"state":{"containers":["alpine:3.20"],"history":[{"activities":[{"outputFiles":"private.txt"}]}]}}`
+	var out bytes.Buffer
+	require.Error(t, serve(strings.NewReader(request), &out))
+	require.Empty(t, out.String())
+}
+
+func TestOutputHintsStayOutOfTransportErrors(t *testing.T) {
+	const request = `{"state":{"containers":["alpine:3.20"],"history":[{"activities":[{"outputFiles":["data.txt"]}]}]}}`
+	r, w := io.Pipe()
+	require.NoError(t, r.Close())
+	defer w.Close()
+	require.ErrorIs(t, serve(strings.NewReader(request), w), io.ErrClosedPipe)
 }
 
 func TestGenerationRulesReflectTheRemainingWork(t *testing.T) {
@@ -135,7 +147,8 @@ func TestReviewerFeedbackIsSeparateFromCompletedHistory(t *testing.T) {
 		"containers":["alpine:3.20"],"activitiesLeft":1,"stepsLeft":1,
 		"feedback":"read prior output",
 		"previousProposal":[{"name":"show","command":"echo original","image":"alpine:3.20","dependsOn":["load"]}],
-		"history":[{"activities":[{"name":"load","image":"alpine:3.20","command":"echo PRIVATE_EDIT > private.txt","proposedCommand":"echo previous > input.txt"}]}]
+		"history":[{"activities":[{"name":"load","image":"alpine:3.20","outputFiles":["input.txt"],
+			"command":"echo PRIVATE_EDIT > input.txt && echo private > private.txt","proposedCommand":"echo previous > input.txt"}]}]
 	}}`
 	var out bytes.Buffer
 	require.ErrorIs(t, serve(strings.NewReader(request), &out), io.EOF)

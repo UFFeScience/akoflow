@@ -112,6 +112,7 @@ type Capacity struct {
 }
 
 type Activity struct {
+	OutputFiles     []string `json:"outputFiles,omitempty"`
 	ProposedCommand string   `json:"proposedCommand,omitempty"`
 	Command         string   `json:"command,omitempty"`
 	ActivityCount   int      `json:"activityCount,omitempty"`

@@ -182,7 +182,8 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 		current := &r.Steps[len(r.Steps)-1]
 		current.Status = "completed"
 		r.WorkflowID = current.WorkflowID
-		s.History = append(s.History, History{Activities: step.Activities, Observation: current.Observation})
+		completed := History{Activities: current.Activities, Observation: current.Observation}
+		s.History = append(s.History, completed.forModel())
 		if s.EstimatedCostLeft != nil {
 			remaining := *s.EstimatedCostLeft - current.EstimatedCost
 			s.EstimatedCostLeft = &remaining

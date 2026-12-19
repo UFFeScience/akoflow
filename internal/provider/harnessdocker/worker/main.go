@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -25,33 +24,6 @@ type pastActivity struct {
 	Image       string   `json:"image"`
 	DependsOn   []string `json:"dependsOn"`
 	OutputFiles []string `json:"outputFiles,omitempty"`
-}
-
-var redirectedFile = regexp.MustCompile(`(?:^|[[:space:]])1?>>?[[:space:]]*["']?([a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})["']?(?:$|[[:space:];|&])`)
-
-// Keep simple file names so a later step can consume the right output.
-// Neither the command nor edits made by the reviewer belong in the prompt.
-func (a *pastActivity) UnmarshalJSON(data []byte) error {
-	type activity pastActivity
-	var input struct {
-		activity
-		Command         string `json:"command"`
-		ProposedCommand string `json:"proposedCommand"`
-	}
-	if err := json.Unmarshal(data, &input); err != nil {
-		return err
-	}
-	*a = pastActivity(input.activity)
-	original := input.ProposedCommand
-	if original == "" {
-		original = input.Command
-	}
-	for _, match := range redirectedFile.FindAllStringSubmatch(original, 16) {
-		if !slices.Contains(a.OutputFiles, match[1]) {
-			a.OutputFiles = append(a.OutputFiles, match[1])
-		}
-	}
-	return nil
 }
 
 type snapshot struct {

@@ -77,7 +77,8 @@ func TestRevisionDoesNotConsumeStepsOrLeakCommandEdits(t *testing.T) {
 	prompt = <-prompts
 	require.Empty(t, prompt.Feedback)
 	require.Empty(t, prompt.PreviousProposal)
-	require.Equal(t, "echo revised", prompt.History[0].Activities[0].Command)
+	require.Empty(t, prompt.History[0].Activities[0].Command)
+	require.Empty(t, prompt.History[0].Activities[0].ProposedCommand)
 	require.Equal(t, 1, prompt.StepsLeft)
 	require.Equal(t, 1, prompt.ActivitiesLeft)
 	require.NoError(t, c.Approve(t.Context(), r.ID, 2))

@@ -14,7 +14,8 @@ func TestRevisionPromptSeparatesPriorOutputsAndPendingActions(t *testing.T) {
 	const input = `{"state":{
 		"containers":["alpine:3.20"], "goal":"sum the rows", "feedback":"include row 1",
 		"stepsLeft":1, "activitiesLeft":1, "profile":{"id":"cautious"},
-		"history":[{"activities":[{"name":"prepare","command":"echo PRIVATE_EDIT > private.txt","proposedCommand":"echo ORIGINAL > rows"}],"observation":"count=3"}],
+		"history":[{"activities":[{"name":"prepare","outputFiles":["rows"],
+			"command":"echo PRIVATE_EDIT > rows && echo private > private.txt","proposedCommand":"echo ORIGINAL > rows"}],"observation":"count=3"}],
 		"previousProposal":[{"name":"sum","image":"alpine:3.20","dependsOn":["prepare"],"command":"awk 'NR>1' rows"}]
 	}}`
 	var out bytes.Buffer

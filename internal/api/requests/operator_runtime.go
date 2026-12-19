@@ -38,7 +38,20 @@ func (b *operatorBuilder) synthetic(s Step, script, gate string, timeout float64
 		}
 	}
 	b.spec.Activities = append(b.spec.Activities, WorkflowActivity{Name: name, Run: script, authoredScript: &authored})
-	return []Step{{Activity: name, ID: s.ID, gate: gate, waitSeconds: timeout}}, nil
+	node := Step{Activity: name, ID: s.ID, gate: gate, waitSeconds: timeout}
+	switch {
+	case s.Operator == "try" || s.Operator == "quorum" && s.Mode != "":
+		for _, group := range [][]Step{s.Steps, s.Catch, s.Finally} {
+			for _, call := range group {
+				node.embeddedCalls = append(node.embeddedCalls, call.Activity)
+			}
+		}
+	case s.Operator == "webhook" && s.Activity != "" && len(s.WebhookFields) > 0:
+		node.embeddedCalls = []string{s.Activity}
+	case s.Mode == "file" && s.Operator != "wait":
+		node.dynamicCalls = true
+	}
+	return []Step{node}, nil
 }
 
 func (b *operatorBuilder) switchStep(s Step, depth int) ([]Step, error) {

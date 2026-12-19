@@ -82,6 +82,12 @@ func (c harnessCatalog) priorNames(node harness.Activity) []string {
 // expanded Flow competes for space as a single activity in the decision.
 func (c harnessCatalog) metricOrdinals(step harness.Step) map[string]int {
 	ordinals := map[string]int{}
+	if step.Flow != nil {
+		for i, node := range step.Flow.Nodes {
+			ordinals[node.Name] = i + 1
+		}
+		return ordinals
+	}
 	for i, node := range step.Activities {
 		for _, name := range c.priorNames(node) {
 			ordinals[name] = i + 1

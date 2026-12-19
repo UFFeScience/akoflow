@@ -307,11 +307,17 @@ func TestHarnessAPIModelSelection(t *testing.T) {
 		Providers []struct {
 			ID        string
 			Connected bool
+			Local     bool
 		}
 	}
 	api.call(t, "GET", "harness-providers/", nil, 200, &inventory)
-	require.Len(t, inventory.Providers, 3)
+	require.Len(t, inventory.Providers, 5)
 	for _, provider := range inventory.Providers {
+		if provider.ID == "codex" || provider.ID == "claude" {
+			require.True(t, provider.Local)
+			continue
+		}
+		require.False(t, provider.Local)
 		require.Equal(t, provider.ID == "ollama", provider.Connected)
 	}
 	api.call(t, "DELETE", "harness-providers/ollama/credentials/", nil, 200, nil)

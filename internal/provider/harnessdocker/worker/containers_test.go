@@ -165,3 +165,30 @@ func TestReviewerFeedbackIsSeparateFromCompletedHistory(t *testing.T) {
 		require.NotContains(t, out.String(), private)
 	}
 }
+
+func TestGoalLoopAssessmentIsSeparateFromGeneration(t *testing.T) {
+	var s snapshot
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"goalLoop":true,"operators":true,"containers":["python:3"],"goal":"summarize the results",
+		"tools":[{"name":"python","title":"Python","image":"python:3","command":"ignore-me"}],
+		"history":[{"failed":true,"evidence":[{"name":"old","log":"discarded"}]},
+		{"activities":[{"name":"seed","command":"ignore-me","outputFiles":["input.txt"]}],
+		"evidence":[{"name":"seed","seconds":1.1,"files":[{"name":"input.txt","preview":"42"}]}]}]
+	}`), &s))
+	r := modelRequest(s, nil)
+	require.Contains(t, r["system"], "action.tool")
+	require.Contains(t, r["system"], "operator")
+	raw, err := json.Marshal(r["prompt"])
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "discarded")
+	require.NotContains(t, string(raw), "ignore-me")
+	s.CheckOnly = true
+	r = modelRequest(s, nil)
+	raw, err = json.Marshal(r["prompt"])
+	require.NoError(t, err)
+	require.Contains(t, string(raw), "input.txt")
+	require.Contains(t, string(raw), `"preview":"42"`)
+	require.NotContains(t, string(raw), "discarded")
+	require.NotContains(t, string(raw), "python")
+	require.NotContains(t, string(raw), "ignore-me")
+}

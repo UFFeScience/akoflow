@@ -158,10 +158,7 @@ func (exp *flowExpansion) add(call Step, scope flowScope, role string) {
 		"flowIteration": scope.iteration, "flowBranch": scope.branch, "flowGuards": strings.TrimSpace(scope.guards),
 		"flowInputs": call.Inputs, "flowOutputs": a.Outputs, "flowScript": a.Run,
 	}
-	if a.authoredScript != nil {
-		a.Metadata["flowScript"] = *a.authoredScript
-		a.Metadata["flowGenerated"] = true
-	}
+	recordGeneratedCalls(a, call)
 	for key, value := range metadata {
 		if !strings.HasPrefix(key, "flow") {
 			a.Metadata[key] = value
@@ -228,4 +225,17 @@ func inputPath(files map[string]FlowFile, path string) bool {
 		}
 	}
 	return false
+}
+
+func recordGeneratedCalls(a WorkflowActivity, call Step) {
+	if a.authoredScript != nil {
+		a.Metadata["flowScript"] = *a.authoredScript
+		a.Metadata["flowGenerated"] = true
+		if len(call.embeddedCalls) != 0 {
+			a.Metadata["flowEmbeddedCalls"] = call.embeddedCalls
+		}
+		if call.dynamicCalls {
+			a.Metadata["flowDynamicCalls"] = true
+		}
+	}
 }

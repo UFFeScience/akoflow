@@ -169,13 +169,13 @@ func (c harnessCatalog) workflow(run *harness.Run) requests.Workflow {
 	origins := map[string]string{}
 	occurrences := map[string]int{}
 	for _, step := range run.Steps {
+		if step.Status == "failed" || step.Flow != nil {
+			continue
+		}
 		for _, node := range step.Activities {
 			a := templates[node.Template]
 			if len(run.Request.Containers) > 0 {
-				a = requests.WorkflowActivity{
-					Image: node.Image, Run: node.Command,
-					CPULimit: "1", MemoryLimit: "256Mi",
-				}
+				a = generatedScript(node)
 				if run.Request.Mode == "simulate" {
 					a.Simulation = &domain.ActivitySimulation{Model: "deterministic", DurationSeconds: 1}
 				}

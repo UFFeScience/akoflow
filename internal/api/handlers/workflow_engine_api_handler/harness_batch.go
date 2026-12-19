@@ -11,6 +11,7 @@ import (
 
 	"github.com/UFFeScience/akoflow/internal/api/requests"
 	applicationexecution "github.com/UFFeScience/akoflow/internal/application/execution"
+	"github.com/UFFeScience/akoflow/internal/application/harness"
 	executioncontrol "github.com/UFFeScience/akoflow/internal/controlplane/execution"
 	"github.com/UFFeScience/akoflow/internal/domain"
 	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
@@ -223,7 +224,14 @@ func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.Workflo
 			}
 			result.Observation = harnessObservation(*run, workflow, handles, metricOrdinals, result.Tasks...)
 			return nil
-		case domain.ExecutionRunCancelled, domain.ExecutionRunFailed:
+		case domain.ExecutionRunFailed:
+			result.Tasks, err = readHarnessExecution(ctx, run.ID, h.executions.ListTasks)
+			if err != nil {
+				return err
+			}
+			result.Observation = fmt.Sprintf("mode=%s failed seconds=%.4g cost=%.4g. Discard this batch and choose a correction with new activity names.", run.Mode, run.MakespanSeconds, run.Cost)
+			return fmt.Errorf("native execution %s %w, see execution details", run.ID, harness.ErrBatchFailed)
+		case domain.ExecutionRunCancelled:
 			return fmt.Errorf("native execution %s %s, see execution details", run.ID, run.Status)
 		}
 		select {

@@ -70,7 +70,8 @@ func (c *Coordinator) nextStep(ctx context.Context, r *Run, s State, t Task, age
 		}
 		s.Capacity = capacity
 		s.SecondsLeft = int(time.Until(deadline).Seconds())
-		step, done, err := s.choose(agent)
+		s.Operators = s.Operators || (t.CompileFlow != nil && mentionsOperator(s.Feedback))
+		step, done, err := s.choose(agent, r, t.CompileFlow)
 		if revision > 1 && errors.Is(err, errInvalidDecision) && ctx.Err() == nil {
 			step, done, err = previous, previousDone, nil
 			step.Capacity, step.SecondsLeft = s.Capacity, s.SecondsLeft
@@ -90,9 +91,13 @@ func (c *Coordinator) nextStep(ctx context.Context, r *Run, s State, t Task, age
 		revision++
 		previous, previousDone = step, done
 		s.Feedback = change.Feedback
+		s.PreviousFlow = nil
+		if step.Flow != nil {
+			s.PreviousFlow = step.Flow.Definition
+		}
 		s.PreviousProposal = make([]Action, 0, len(step.Activities))
 		for _, a := range step.Activities {
-			s.PreviousProposal = append(s.PreviousProposal, Action{Name: a.Name, Image: a.Image, Command: a.Command, DependsOn: a.DependsOn})
+			s.PreviousProposal = append(s.PreviousProposal, Action{Name: a.Name, Image: a.Image, Command: a.Command, DependsOn: a.DependsOn, Tool: a.Tool})
 		}
 	}
 }

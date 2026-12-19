@@ -48,7 +48,11 @@ func (r Request) Validate() (Profile, error) {
 		return selected, fmt.Errorf("choose compose, execute or simulate")
 	case r.Mode != "compose" && r.EnvironmentID == "":
 		return selected, fmt.Errorf("select an environment for execution")
-	case !slices.Contains([]string{"builtin", "ollama", "opencode", "openrouter"}, r.Provider):
+	case r.GoalLoop && (r.Mode != "execute" || len(r.Containers) == 0 || r.Provider == "builtin"):
+		return selected, fmt.Errorf("goal monitoring needs real execution, allowed containers and a model")
+	case r.Autonomous && (!r.GoalLoop || r.ReviewSteps):
+		return selected, fmt.Errorf("authorize automatic execution only for a monitored run without step review")
+	case !slices.Contains([]string{"builtin", "ollama", "opencode", "openrouter", "codex", "claude"}, r.Provider):
 		return selected, fmt.Errorf("unknown provider")
 	case r.Provider != "builtin" && strings.TrimSpace(r.Model) == "":
 		return selected, fmt.Errorf("choose a model")
@@ -150,7 +154,7 @@ func (s State) Expand(d Decision) ([]Activity, error) {
 	if strings.TrimSpace(d.Reason) == "" || len(d.Reason) > 1500 {
 		return nil, fmt.Errorf("provide a short reason")
 	}
-	if len(d.Actions) == 0 && (!d.Done || len(s.History) == 0) {
+	if len(d.Actions) == 0 && (!d.Done && !s.CheckOnly || len(s.History) == 0) {
 		return nil, fmt.Errorf("provide at least one new activity before finishing")
 	}
 	if len(s.Containers) > 0 {

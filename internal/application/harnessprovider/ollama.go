@@ -15,6 +15,9 @@ func ollamaRepeatedTokens(body io.Reader) bool {
 }
 
 type ollamaBatch struct {
+	GoalLoop, CheckOnly            bool
+	Operators                      bool
+	Tools                          []struct{ Name string }
 	Containers                     []string
 	Profile                        struct{ ID string }
 	ActivitiesLeft, MaxPerTemplate int
@@ -42,19 +45,39 @@ func ollamaFormat(prompt string) map[string]any {
 		}
 	} else {
 		s = *request.Workflow
-		if s.Correction == "" && (s.Profile.ID == "cautious" || s.MaxPerTemplate <= 1 || s.ActivitiesLeft <= 1) {
+		if s.CheckOnly {
+			return assessmentFormat()
+		}
+		if !s.GoalLoop && s.Correction == "" && (s.Profile.ID == "cautious" || s.MaxPerTemplate <= 1 || s.ActivitiesLeft <= 1) {
 			return plain
 		}
 	}
-	if len(s.Containers) == 0 || s.ActivitiesLeft < 1 {
+	if len(s.Containers) == 0 || s.ActivitiesLeft < 1 || s.Operators {
 		return plain
 	}
 	return s.schema(revision)
 }
 
+func assessmentFormat() map[string]any {
+	return map[string]any{
+		"type": "json_schema",
+		"json_schema": map[string]any{
+			"name": "harness_assessment", "strict": true,
+			"schema": map[string]any{
+				"type": "object", "additionalProperties": false,
+				"required": []string{"reason", "done"},
+				"properties": map[string]any{
+					"reason": map[string]any{"type": "string"},
+					"done":   map[string]any{"type": "boolean"},
+				},
+			},
+		},
+	}
+}
+
 func (s ollamaBatch) schema(revision bool) map[string]any {
 	minimum := 1
-	if !revision && len(s.History) > 0 {
+	if !s.GoalLoop && !revision && len(s.History) > 0 {
 		minimum = 0
 	}
 	maximum := s.ActivitiesLeft
@@ -68,6 +91,13 @@ func (s ollamaBatch) schema(revision bool) map[string]any {
 		"dependsOn": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 	}
 	required := []string{"name", "image", "command", "dependsOn"}
+	if len(s.Tools) > 0 {
+		names := make([]string, 0, len(s.Tools))
+		for _, tool := range s.Tools {
+			names = append(names, tool.Name)
+		}
+		fields["tool"] = map[string]any{"type": "string", "enum": names}
+	}
 	if maximum > 1 && s.MaxPerTemplate > 1 {
 		fields["repeat"] = map[string]any{"type": "integer", "minimum": 1, "maximum": min(maximum, s.MaxPerTemplate)}
 		if !revision {

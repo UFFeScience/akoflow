@@ -16,6 +16,12 @@ import (
 )
 
 func (c *Client) Models(ctx context.Context, id string) ([]string, error) {
+	if cli, ok := localAgentByID(id); ok {
+		if _, err := cli.detect(ctx); err != nil {
+			return nil, err
+		}
+		return slices.Clone(cli.models), nil
+	}
 	conn, err := c.load(id)
 	if err != nil {
 		return nil, err

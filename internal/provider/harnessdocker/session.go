@@ -100,7 +100,7 @@ func (s *Session) Decide(state harness.State) (harness.Decision, error) {
 			if a.Template != "" {
 				return harness.Decision{}, harness.ErrFormat
 			}
-		} else if a.Command != "" || a.Image != "" || a.Name != "" {
+		} else if a.Command != "" || a.Image != "" || a.Name != "" || a.Tool != "" {
 			return harness.Decision{}, harness.ErrFormat
 		}
 	}

@@ -48,6 +48,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"profiles": harness.Profiles(), "presets": presets, "runs": runs,
+		"supportsGoalLoop":    true,
 		"supportsReviewSteps": true, "supportsContainers": true, "supportsCommandEdits": true, "supportsStepRevision": true,
 	})
 }
@@ -178,6 +179,10 @@ func (h *Handler) prepareHarness(ctx context.Context, r harness.Request) (harnes
 		return t, err
 	}
 	t.Catalog = templates
+	if len(r.Containers) > 0 {
+		t.CompileFlow = catalog.compileDecision
+		t.Tools = harnessTools(r.Containers)
+	}
 	t.CatalogVersion = catalog.Version
 	var target harnessEnvironmentPin
 	t.Inventory = func(ctx context.Context) ([]harness.Capacity, error) { return h.harnessCapacity(ctx, r, &target) }
@@ -278,7 +283,10 @@ func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request, target
 
 func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, target harnessEnvironmentPin, run *harness.Run, save func() error) error {
 	step := &run.Steps[len(run.Steps)-1]
-	wf := catalog.workflow(run)
+	wf, err := catalog.decisionWorkflow(run)
+	if err != nil {
+		return err
+	}
 	if run.Request.Mode == "compose" {
 		def, err := h.harnessDefinition(ctx, wf, run.WorkflowID, step.Index)
 		if err != nil {
@@ -294,6 +302,15 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, targ
 	}
 	prior := map[string]string{}
 	for _, s := range run.Steps[:len(run.Steps)-1] {
+		if s.Status == "failed" {
+			continue
+		}
+		if s.Flow != nil {
+			for _, node := range s.Flow.Nodes {
+				prior[node.Name] = s.ExecutionID
+			}
+			continue
+		}
 		for _, node := range s.Activities {
 			for _, name := range catalog.priorNames(node) {
 				prior[name] = s.ExecutionID
@@ -327,5 +344,11 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, targ
 	})
 	record(result)
 	step.Observation = result.Observation
-	return errors.Join(err, checkpointErr)
+	if run.Request.GoalLoop && result.RunID != "" && ctx.Err() == nil && (err == nil || errors.Is(err, harness.ErrBatchFailed)) {
+		step.Evidence = h.harnessEvidence(ctx, result, step)
+	}
+	if checkpointErr != nil {
+		return fmt.Errorf("could not record execution: %w", checkpointErr)
+	}
+	return err
 }

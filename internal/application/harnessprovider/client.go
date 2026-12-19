@@ -42,6 +42,7 @@ type Provider struct {
 	Name      string `json:"name"`
 	BaseURL   string `json:"baseUrl"`
 	Connected bool   `json:"connected"`
+	Local     bool   `json:"local,omitempty"`
 }
 
 type connection struct {
@@ -89,12 +90,19 @@ func (c *Client) Providers() []Provider {
 		conn.Connected = true
 		result = append(result, conn.Provider)
 	}
+	for _, cli := range localAgents {
+		_, err := cli.detect(context.Background())
+		result = append(result, Provider{ID: cli.id, Name: cli.name, Local: true, Connected: err == nil})
+	}
 	return result
 }
 
 // Connect validates the remote credential and model inventory before replacing
 // a working connection. No paid inference request is needed for this check.
 func (c *Client) Connect(ctx context.Context, id, key, baseURL string) ([]string, error) {
+	if _, ok := localAgentByID(id); ok {
+		return nil, errLocalAccount
+	}
 	conn, err := c.prepare(id, strings.TrimSpace(key), strings.TrimSpace(baseURL))
 	if err != nil {
 		return nil, err
@@ -114,6 +122,9 @@ func (c *Client) Connect(ctx context.Context, id, key, baseURL string) ([]string
 }
 
 func (c *Client) Disconnect(id string) error {
+	if _, ok := localAgentByID(id); ok {
+		return errLocalAccount
+	}
 	if _, err := c.provider(id); err != nil {
 		return err
 	}

@@ -15,6 +15,9 @@ func (c *Client) BindModel(ctx context.Context, provider, model string) (func(co
 	if !validValue(model, 256) {
 		return nil, errors.New("a chat model identifier is required")
 	}
+	if cli, ok := localAgentByID(provider); ok {
+		return cli.bind(ctx, model)
+	}
 	conn, err := c.load(provider)
 	if err != nil {
 		return nil, err

@@ -26,7 +26,7 @@ func TestHarnessExportReviseDuplicateAndReplay(t *testing.T) {
 	// Shut down the coordinator for the rest of this test. All subsequent
 	// operations use the regular workflow and execution APIs.
 	api.app.api.CloseHarnesses()
-	standaloneReplay(t, api, last)
+	standaloneReplay(t, api, last, 4)
 	file := api.call(t, "GET", "workflow-definitions/"+last.WorkflowID+"/export/", nil, 200, nil)
 	var source map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(file), &source))
@@ -55,7 +55,7 @@ func TestHarnessExportReviseDuplicateAndReplay(t *testing.T) {
 	require.Contains(t, original.Activities[0].Command.Arguments[1], "100")
 }
 
-func standaloneReplay(t *testing.T, api harnessTestAPI, step harness.Step) {
+func standaloneReplay(t *testing.T, api harnessTestAPI, step harness.Step, count int) {
 	t.Helper()
 	var job ports.ExecutionRequest
 	var env domain.EnvironmentDefinition
@@ -66,7 +66,7 @@ func standaloneReplay(t *testing.T, api harnessTestAPI, step harness.Step) {
 	api.call(t, "GET", "execution-scopes/"+job.Plan.ExecutionScopeID+"/", nil, 200, &job.ExecutionScope)
 	api.call(t, "GET", "network-topologies/"+job.Plan.NetworkTopologyID+"/", nil, 200, &job.NetworkTopology)
 	job.Run = domain.ExecutionRun{ID: "replay", Mode: domain.ExecutionModeReal, SchedulePlanID: job.Plan.ID}
-	require.Len(t, job.Plan.Assignments, 4)
+	require.Len(t, job.Plan.Assignments, count)
 	api.call(t, "POST", "execution-runs/", job, 202, nil)
 	var view struct {
 		Run          domain.ExecutionRun
@@ -82,7 +82,7 @@ func standaloneReplay(t *testing.T, api harnessTestAPI, step harness.Step) {
 		}
 		require.True(t, time.Now().Before(limit), "replay timed out")
 	}
-	require.Len(t, view.Activities, 4)
+	require.Len(t, view.Activities, count)
 	require.Nil(t, view.HarnessBatch)
 }
 

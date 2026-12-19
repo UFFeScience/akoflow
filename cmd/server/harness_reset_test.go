@@ -26,8 +26,12 @@ func TestHarnessAPIProviderFactoryReset(t *testing.T) {
 		t.Helper()
 		var inventory struct{ Providers []harnessprovider.Provider }
 		data := api.call(t, "GET", "harness-providers/", nil, 200, &inventory)
-		require.Len(t, inventory.Providers, len(dummy))
+		require.Len(t, inventory.Providers, len(dummy)+2)
 		for _, item := range inventory.Providers {
+			if item.Local {
+				require.Contains(t, []string{"codex", "claude"}, item.ID)
+				continue
+			}
 			require.Equal(t, connected, item.Connected, item.ID)
 		}
 		require.NotContains(t, data, dummy["openrouter"])

@@ -38,6 +38,10 @@ func (input *PresetInput) Validate(editing bool) error {
 	if input.Request.MaxPerTemplate == 0 {
 		input.Request.MaxPerTemplate = 1
 	}
+	if input.Request.GoalLoop || input.Request.Autonomous {
+		input.Request.GoalLoop, input.Request.Autonomous = false, false
+		input.Request.ReviewSteps = true
+	}
 	_, err := input.Request.Validate()
 	return err
 }

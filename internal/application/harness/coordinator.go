@@ -34,6 +34,8 @@ func New(ctx context.Context, j Journal) *Coordinator {
 }
 
 type Task struct {
+	Tools                []Tool
+	CompileFlow          CompileFlow
 	CatalogVersion       string
 	EnvironmentVersionID string
 	Open                 func(context.Context, string) (Agent, error)
@@ -132,6 +134,8 @@ func (c *Coordinator) process(ctx context.Context, run Run, p Profile, t Task) {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		run.Status = "failed"
 		run.Error = "Harness time limit reached."
+	case errors.Is(err, errGoalUnconfirmed):
+		run.Status = "stopped"
 	case err != nil:
 		run.Status = "failed"
 		run.Error = operationerror.Sanitize(err.Error())
@@ -153,19 +157,30 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 	}
 	defer agent.Close()
 	s := State{
+		GoalLoop: r.Request.GoalLoop, Tools: t.Tools,
+		Operators:        t.CompileFlow != nil && wantsOperators(r.Request),
 		Containers:       r.Request.Containers,
 		Context:          r.Request.Context,
 		RequiredActivity: r.Request.RequiredActivity, Goal: r.Request.Goal, Profile: p, Mode: r.Request.Mode, Catalog: t.Catalog,
 		StepsLeft: r.Request.MaxSteps, ActivitiesLeft: r.Request.MaxActivities, MaxPerTemplate: r.Request.MaxPerTemplate, History: []History{},
 	}
 	s.EstimatedCostLeft = r.Request.MaxEstimatedCost
-	for s.StepsLeft > 0 && s.ActivitiesLeft > 0 {
+	for s.CheckOnly || s.StepsLeft > 0 && s.ActivitiesLeft > 0 {
 		step, done, err := c.nextStep(ctx, r, s, t, agent, save)
 		if err != nil {
 			return err
 		}
+		if s.CheckOnly {
+			if end, err := s.recordAssessment(r, step.Reason, done, save); end {
+				return err
+			}
+			continue
+		}
 		if len(step.Activities) == 0 {
 			r.Summary = step.Reason
+			if s.GoalLoop {
+				return errGoalUnconfirmed
+			}
 			return nil
 		}
 		if err = ctx.Err(); err != nil {
@@ -176,33 +191,34 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 				return err
 			}
 		}
-		if err = t.Apply(ctx, r, save); err != nil {
+		err = t.Apply(ctx, r, save)
+		current := &r.Steps[len(r.Steps)-1]
+		switch {
+		case err == nil:
+			current.Status = "completed"
+		case s.GoalLoop && errors.Is(err, ErrBatchFailed) && ctx.Err() == nil:
+			current.Status = "failed"
+		default:
 			return err
 		}
-		current := &r.Steps[len(r.Steps)-1]
-		current.Status = "completed"
 		r.WorkflowID = current.WorkflowID
-		completed := History{Activities: current.Activities, Observation: current.Observation}
-		s.History = append(s.History, completed.forModel())
+		s.observe(*current)
 		s.EstimatedCostLeft = r.Request.RemainingCost(r.Steps)
-		s.StepsLeft--
-		for _, node := range current.Activities {
-			s.ActivitiesLeft -= max(1, node.ActivityCount)
-			if node.Template == s.RequiredActivity {
-				s.RequiredActivity = ""
-			}
-		}
-		if done {
+		if done && !s.GoalLoop {
 			r.Summary = step.Reason
 			return nil
 		}
-		if s.RequiredActivity == "" && !s.hasNextActivity() {
+		if !s.GoalLoop && s.RequiredActivity == "" && !s.hasNextActivity() {
 			r.Summary = "No additional activity fits the remaining budget and occurrence limits."
 			return nil
 		}
 		if err = save(); err != nil {
 			return err
 		}
+	}
+	if s.GoalLoop {
+		r.Summary = "The last batch failed and no more work fits the run limits."
+		return errGoalUnconfirmed
 	}
 	if s.RequiredActivity != "" {
 		return fmt.Errorf("budget exhausted before the required activity %s", s.RequiredActivity)
@@ -211,7 +227,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 	return nil
 }
 
-func (s State) choose(agent Agent) (Step, bool, error) {
+func (s State) choose(agent Agent, run *Run, compile CompileFlow) (Step, bool, error) {
 	completed := map[string][]string{}
 	for _, previous := range s.History {
 		for _, a := range previous.Activities {
@@ -229,15 +245,22 @@ func (s State) choose(agent Agent) (Step, bool, error) {
 			return Step{}, false, err
 		}
 		var nodes []Activity
+		var flow *FlowPlan
+		if err == nil {
+			err = s.validateAssessment(d)
+		}
 		if err == nil {
 			nodes, err = s.Expand(d)
+		}
+		if err == nil && len(d.Flow) != 0 && string(d.Flow) != "null" {
+			flow, err = s.prepareFlow(run, d, nodes, compile)
 		}
 		if err == nil && s.Feedback != "" && len(nodes) == 0 {
 			err = errors.New("replace the proposed batch with at least one activity")
 		}
 		if err == nil {
 			return Step{
-				Index: len(s.History) + 1, Status: "running", Reason: d.Reason, Activities: nodes,
+				Index: len(s.History) + 1, Status: "running", Reason: d.Reason, Activities: nodes, Flow: flow,
 				Capacity: s.Capacity, SecondsLeft: s.SecondsLeft,
 			}, d.Done, nil
 		}

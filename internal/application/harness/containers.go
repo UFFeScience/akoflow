@@ -20,7 +20,7 @@ func (r Request) validateContainers() error {
 	if r.WorkflowID != "" || r.CatalogVersion != "" || len(r.Activities) > 0 || r.RequiredActivity != "" {
 		return fmt.Errorf("choose containers or existing activity templates, not both")
 	}
-	if r.Mode == "execute" && !r.ReviewSteps {
+	if r.Mode == "execute" && !r.ReviewSteps && !r.Autonomous {
 		return fmt.Errorf("review each proposed command before running generated activities")
 	}
 	seen := map[string]bool{}
@@ -57,9 +57,14 @@ func validCommand(command string) bool {
 // It cannot supply workspace mounts, runtime flags, credentials or placement.
 func (s State) generate(actions []Action) ([]Activity, error) {
 	used := map[string]bool{}
+	failed := map[string]bool{}
 	for _, step := range s.History {
 		for _, item := range step.Activities {
-			used[item.Name] = true
+			if step.Failed {
+				failed[item.Name] = true
+			} else {
+				used[item.Name] = true
+			}
 		}
 	}
 	var nodes []Activity
@@ -70,6 +75,9 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 		}
 		if !slices.Contains(s.Containers, a.Image) {
 			return nil, fmt.Errorf("copy image exactly from containers")
+		}
+		if a.Tool != "" && !slices.ContainsFunc(s.Tools, func(t Tool) bool { return t.Name == a.Tool && t.Image == a.Image }) {
+			return nil, fmt.Errorf("use a tool name and image from the same entry in tools or omit tool")
 		}
 		if !validCommand(a.Command) {
 			return nil, fmt.Errorf("provide a valid POSIX sh command of 1–4096 bytes without hidden control characters")
@@ -93,11 +101,11 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 			if i > 1 {
 				id = fmt.Sprintf("%s-%d", a.Name, i)
 			}
-			if used[id] || !activityName.MatchString(id) {
+			if used[id] || failed[id] || s.flowNames[id] || !activityName.MatchString(id) {
 				return nil, fmt.Errorf("choose new unique activity names with room for repeat suffixes")
 			}
 			used[id] = true
-			nodes = append(nodes, Activity{Name: id, Template: a.Name, Image: a.Image, Command: a.Command, DependsOn: parents})
+			nodes = append(nodes, Activity{Name: id, Template: a.Name, Image: a.Image, Command: a.Command, DependsOn: parents, Tool: a.Tool})
 		}
 	}
 	return nodes, nil

@@ -24,13 +24,15 @@ type Flow struct {
 type Step struct {
 	OnSuccess string `json:"onSuccess,omitempty"`
 	OperatorSpec
-	op          string
-	env         map[string]string
-	fork        [][]Step
-	lane        int
-	limit       int
-	gate        string
-	waitSeconds float64
+	op            string
+	embeddedCalls []string
+	dynamicCalls  bool
+	env           map[string]string
+	fork          [][]Step
+	lane          int
+	limit         int
+	gate          string
+	waitSeconds   float64
 
 	ID       string            `json:"id,omitempty"`
 	Activity string            `json:"activity,omitempty"`

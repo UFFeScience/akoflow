@@ -49,7 +49,7 @@ func TestHarnessProviderLifecycle(t *testing.T) {
 	var result struct {
 		Providers []harnessprovider.Provider `json:"providers"`
 	}
-	if err := json.Unmarshal([]byte(begin), &result); err != nil || len(result.Providers) != 3 || !result.Providers[1].Connected || result.Providers[2].Connected {
+	if err := json.Unmarshal([]byte(begin), &result); err != nil || len(result.Providers) != 5 || !result.Providers[1].Connected || result.Providers[2].Connected {
 		t.Fatalf("unexpected list %v %v", result, err)
 	}
 	providerCall(t, h.ListHarnessModels, "GET", "ollama", "", 409)

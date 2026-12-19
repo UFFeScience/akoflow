@@ -12,7 +12,7 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 
 ## Build from an empty graph
 
-1. Open **Workflows → Definitions** and create a workflow. Select **Build with harness** on the empty diagram or **Add harness** in its toolbar. You can also open **Harnesses → New harness**.
+1. Open **Workflows → Definitions** and create a workflow. Select **Build with harness** on the empty diagram or type `agent` in the first-step search and press Enter. You can also open **Harnesses → New harness**.
 2. Click an image such as `alpine:3.20` on the **Allowed containers** card or add a registry reference. Use an image with a compatible shell. Pin a digest when the exact image matters.
 3. Select the model on the toolbar to configure a provider. A connected Ollama model can be selected automatically. The **Built-in** option checks each permitted image with a simple script. Choose a model to interpret your goal.
 4. Pick **One at a time** and enter a goal on the Harness node. For example, “Write 4, 6 and 8 on separate lines in numbers.txt. In the next activity, read every line, calculate the sum and report it with AKOFLOW_METRIC count. Finish after two activities.”
@@ -21,7 +21,13 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 
 The Harness is a control node. The saved graph contains only native activities and their dependencies. A step can create independent branches, join previous outputs or repeat an activity. Each new version includes the preceding steps. Multiple Harnesses produce separate workflows.
 
+The diagram grows from left to right. Repeated activities share one card. To inspect a particular copy, use **Find an activity** and search for its name, such as `trial-2`. In the workflow editor each copy has its own editable command and dependencies. **Adaptive** and **Parallel exploration** allow repeated copies within the activity budget when you start from containers. Use **Edit limits** to set a lower cap.
+
+On **Harnesses**, the active cards show which agents are planning and which need review. Open a card to continue from its current step. Search the recent history by goal, activity name, image, model or status.
+
 ### Adjust a proposal
+
+Check the command against the goal, even when the agent's explanation sounds correct. If a proposed command and image exactly match a completed step, the review panel links to the repeated command. Keep an intentional repeat, edit the command or ask the model to try again.
 
 Use **Ask for changes** to tell the model what needs to change. For example, “Use the existing file and include the first line in the sum.” A revision replaces the pending proposal without saving a workflow version or running any command. The model sees the proposed code and your explicit comment. It does not receive edits you type in the command editor. Changing a filename manually may require an explicit reminder in the next step.
 

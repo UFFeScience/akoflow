@@ -43,6 +43,10 @@ func invalidCommandRune(r rune) bool {
 	return (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
 }
 
+func validCommand(command string) bool {
+	return len(command) <= 4096 && strings.TrimSpace(command) != "" && strings.IndexFunc(command, invalidCommandRune) < 0
+}
+
 // With only container permissions the agent authors ordinary native activities.
 // It cannot supply workspace mounts, runtime flags, credentials or placement.
 func (s State) generate(actions []Action) ([]Activity, error) {
@@ -54,13 +58,14 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 	}
 	var nodes []Activity
 	for _, a := range actions {
+		a.Name = strings.ReplaceAll(a.Name, "_", "-")
 		if a.Template != "" || !activityName.MatchString(a.Name) {
 			return nil, fmt.Errorf("supply a new name using 1–63 lowercase letters, digits or internal hyphens and omit template")
 		}
 		if !slices.Contains(s.Containers, a.Image) {
 			return nil, fmt.Errorf("copy image exactly from containers")
 		}
-		if len(a.Command) > 4096 || strings.TrimSpace(a.Command) == "" || strings.IndexFunc(a.Command, invalidCommandRune) >= 0 {
+		if !validCommand(a.Command) {
 			return nil, fmt.Errorf("provide one plain command of 1–4096 bytes without hidden control characters")
 		}
 		count := a.Repeat
@@ -75,6 +80,7 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 		}
 		parents := []string{}
 		for _, parent := range a.DependsOn {
+			parent = strings.ReplaceAll(parent, "_", "-")
 			if !used[parent] || slices.Contains(parents, parent) {
 				return nil, fmt.Errorf("dependsOn must reference distinct earlier activity names")
 			}

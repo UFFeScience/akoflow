@@ -73,6 +73,7 @@ type Run struct {
 }
 
 type Step struct {
+	Editable         bool       `json:"editable,omitempty"`
 	ApprovedAt       *time.Time `json:"approvedAt,omitempty"`
 	EstimatedCost    float64    `json:"estimatedCost"`
 	EstimatedSeconds float64    `json:"estimatedSeconds"`
@@ -108,12 +109,13 @@ type Capacity struct {
 }
 
 type Activity struct {
-	Command       string   `json:"command,omitempty"`
-	ActivityCount int      `json:"activityCount,omitempty"`
-	Name          string   `json:"name"`
-	Template      string   `json:"template"`
-	Image         string   `json:"image"`
-	DependsOn     []string `json:"dependsOn"`
+	ProposedCommand string   `json:"proposedCommand,omitempty"`
+	Command         string   `json:"command,omitempty"`
+	ActivityCount   int      `json:"activityCount,omitempty"`
+	Name            string   `json:"name"`
+	Template        string   `json:"template"`
+	Image           string   `json:"image"`
+	DependsOn       []string `json:"dependsOn"`
 }
 
 type Action struct {

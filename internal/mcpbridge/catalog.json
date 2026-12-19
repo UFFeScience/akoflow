@@ -14,6 +14,21 @@
     "description": "approve harness step. POST /akoflow-api/harnesses/{runId}/approve/. Uses the daemon API and its domain validation.",
     "body": {
       "properties": {
+        "edits": {
+          "description": "Optional replacements for generated commands. The name must match a pending editable activity.",
+          "items": {
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
         "index": {
           "description": "The exact pending proposal.index returned by get_harness for this run.",
           "type": "integer"

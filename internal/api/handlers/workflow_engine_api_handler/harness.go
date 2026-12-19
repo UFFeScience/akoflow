@@ -46,7 +46,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true, "supportsContainers": true})
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true, "supportsContainers": true, "supportsCommandEdits": true})
 }
 
 func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +95,11 @@ func (h *Handler) ApproveHarnessStep(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, errors.New("provide the pending proposal index from 1 to 32"))
 		return
 	}
-	err := h.harnesses.Approve(r.Context(), r.PathValue("runId"), approval.Index)
+	err := h.harnesses.Approve(r.Context(), r.PathValue("runId"), approval.Index, approval.Edits...)
+	if errors.Is(err, harness.ErrInvalidEdits) {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
 	if errors.Is(err, harness.ErrNoProposal) {
 		writeError(w, http.StatusConflict, err)
 		return

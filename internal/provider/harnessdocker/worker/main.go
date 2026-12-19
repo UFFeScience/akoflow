@@ -55,6 +55,13 @@ func (a *pastActivity) UnmarshalJSON(data []byte) error {
 }
 
 type snapshot struct {
+	Feedback         string `json:"feedback,omitempty"`
+	PreviousProposal []struct {
+		Name      string   `json:"name"`
+		Image     string   `json:"image"`
+		Command   string   `json:"command"`
+		DependsOn []string `json:"dependsOn,omitempty"`
+	} `json:"previousProposal,omitempty"`
 	Goal              string          `json:"goal"`
 	Context           string          `json:"context,omitempty"`
 	Mode              string          `json:"mode"`
@@ -277,7 +284,11 @@ func modelRequest(s snapshot, raw json.RawMessage) map[string]any {
 		if len(workspace) > 0 {
 			prompt["workspace"] = workspace
 		}
-		return map[string]any{"system": containerRules(s), "prompt": prompt}
+		rules := containerRules(s)
+		if s.Feedback != "" {
+			rules += "\nRevise previousProposal using the reviewer's feedback. That proposal was never executed. Return the full replacement batch with at least one activity. Keep existing permissions and budget."
+		}
+		return map[string]any{"system": rules, "prompt": prompt}
 	}
 	ready, _ := frontier(s, s.MaxPerTemplate)
 	prompt := map[string]any{"workflow": raw, "readyNow": ready}

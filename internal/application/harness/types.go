@@ -73,6 +73,8 @@ type Run struct {
 }
 
 type Step struct {
+	Revision         int        `json:"revision,omitempty"`
+	Feedback         string     `json:"feedback,omitempty"`
 	Editable         bool       `json:"editable,omitempty"`
 	ApprovedAt       *time.Time `json:"approvedAt,omitempty"`
 	EstimatedCost    float64    `json:"estimatedCost"`
@@ -139,6 +141,8 @@ type History struct {
 }
 
 type State struct {
+	Feedback          string     `json:"feedback,omitempty"`
+	PreviousProposal  []Action   `json:"previousProposal,omitempty"`
 	Containers        []string   `json:"containers,omitempty"`
 	Context           string     `json:"context,omitempty"`
 	EstimatedCostLeft *float64   `json:"estimatedCostLeft,omitempty"`

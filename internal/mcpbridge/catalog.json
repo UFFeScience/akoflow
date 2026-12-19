@@ -32,6 +32,10 @@
         "index": {
           "description": "The exact pending proposal.index returned by get_harness for this run.",
           "type": "integer"
+        },
+        "revision": {
+          "description": "Supply the pending revision from get_harness. Required after the first revision.",
+          "type": "integer"
         }
       },
       "type": "object"
@@ -12724,6 +12728,34 @@
             }
           },
           "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "revise_harness_step",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/revise/",
+    "handler": "ReviseHarnessStep",
+    "description": "revise harness step. POST /akoflow-api/harnesses/{runId}/revise/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "feedback": {
+          "description": "Comment to send to the connected model. Do not include secrets. Up to 1500 bytes.",
+          "type": "string"
+        },
+        "finish": {
+          "description": "Finish with the already completed steps, discarding the pending batch. Omit feedback.",
+          "type": "boolean"
+        },
+        "index": {
+          "description": "Exact proposal.index from get_harness.",
+          "type": "integer"
+        },
+        "revision": {
+          "description": "Exact proposal.revision from get_harness, starting at one.",
+          "type": "integer"
         }
       },
       "type": "object"

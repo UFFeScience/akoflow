@@ -158,26 +158,14 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 		StepsLeft: r.Request.MaxSteps, ActivitiesLeft: r.Request.MaxActivities, MaxPerTemplate: r.Request.MaxPerTemplate, History: []History{},
 	}
 	s.EstimatedCostLeft = r.Request.MaxEstimatedCost
-	deadline, _ := ctx.Deadline()
 	for s.StepsLeft > 0 && s.ActivitiesLeft > 0 {
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		s.Capacity, err = t.Inventory(ctx)
-		if err != nil {
-			return err
-		}
-		s.SecondsLeft = int(time.Until(deadline).Seconds())
-		step, done, err := s.choose(agent)
+		step, done, err := c.nextStep(ctx, r, s, t, agent, save)
 		if err != nil {
 			return err
 		}
 		if len(step.Activities) == 0 {
 			r.Summary = step.Reason
 			return nil
-		}
-		if err = c.stage(ctx, r, step, save); err != nil {
-			return err
 		}
 		if err = ctx.Err(); err != nil {
 			return err
@@ -244,6 +232,9 @@ func (s State) choose(agent Agent) (Step, bool, error) {
 		var nodes []Activity
 		if err == nil {
 			nodes, err = s.Expand(d)
+		}
+		if err == nil && s.Feedback != "" && len(nodes) == 0 {
+			err = errors.New("replace the proposed batch with at least one activity")
 		}
 		if err == nil {
 			return Step{

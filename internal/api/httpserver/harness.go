@@ -21,5 +21,6 @@ func registerHarnessRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_a
 	mux.HandleFunc("POST /akoflow-api/harnesses/{$}", http_config.KernelHandler(workflowEngine.StartHarness))
 	mux.HandleFunc("GET /akoflow-api/harnesses/{runId}/{$}", http_config.KernelHandler(workflowEngine.GetHarness))
 	mux.HandleFunc("POST /akoflow-api/harnesses/{runId}/approve/{$}", http_config.KernelHandler(workflowEngine.ApproveHarnessStep))
+	mux.HandleFunc("POST /akoflow-api/harnesses/{runId}/revise/{$}", http_config.KernelHandler(workflowEngine.ReviseHarnessStep))
 	mux.HandleFunc("POST /akoflow-api/harnesses/{runId}/cancel/", http_config.KernelHandler(workflowEngine.CancelHarness))
 }

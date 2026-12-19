@@ -46,13 +46,20 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true, "supportsContainers": true, "supportsCommandEdits": true})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"profiles": harness.Profiles(), "presets": presets, "runs": runs,
+		"supportsReviewSteps": true, "supportsContainers": true, "supportsCommandEdits": true, "supportsStepRevision": true,
+	})
 }
 
 func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
 	if !h.harnessReady(w, r) {
 		return
 	}
+	h.writeHarness(w, r, http.StatusOK)
+}
+
+func (h *Handler) writeHarness(w http.ResponseWriter, r *http.Request, status int) {
 	run, err := h.harnesses.Load(r.Context(), r.PathValue("runId"))
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, errors.New("harness not found"))
@@ -62,7 +69,7 @@ func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, run)
+	writeJSON(w, status, run)
 }
 
 func (h *Handler) CancelHarness(w http.ResponseWriter, r *http.Request) {
@@ -85,30 +92,51 @@ func (h *Handler) ApproveHarnessStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var approval harness.Approval
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	// Allow up to 100 command edits including JSON escapes.
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 3<<20))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&approval) != nil || decoder.Decode(new(any)) != io.EOF {
-		writeError(w, http.StatusBadRequest, errors.New("submit only the pending proposal index"))
+		writeError(w, http.StatusBadRequest, errors.New("submit only the proposal index, revision and optional command edits"))
 		return
 	}
 	if approval.Index < 1 || approval.Index > 32 {
 		writeError(w, http.StatusUnprocessableEntity, errors.New("provide the pending proposal index from 1 to 32"))
 		return
 	}
-	err := h.harnesses.Approve(r.Context(), r.PathValue("runId"), approval.Index, approval.Edits...)
-	if errors.Is(err, harness.ErrInvalidEdits) {
+	err := h.harnesses.ApproveStep(r.Context(), r.PathValue("runId"), approval)
+	h.respondToProposal(w, r, http.StatusOK, err)
+}
+
+func (h *Handler) ReviseHarnessStep(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	if normalizedContentType(r.Header.Get("Content-Type")) != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, errors.New("submit the revision as application/json"))
+		return
+	}
+	var revision harness.RevisionRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&revision) != nil || decoder.Decode(new(any)) != io.EOF {
+		writeError(w, http.StatusBadRequest, errors.New("submit only the proposal index, revision and feedback or finish"))
+		return
+	}
+	err := h.harnesses.Revise(r.Context(), r.PathValue("runId"), revision)
+	h.respondToProposal(w, r, http.StatusAccepted, err)
+}
+
+func (h *Handler) respondToProposal(w http.ResponseWriter, r *http.Request, status int, err error) {
+	switch {
+	case errors.Is(err, harness.ErrInvalidEdits), errors.Is(err, harness.ErrInvalidRevision):
 		writeError(w, http.StatusUnprocessableEntity, err)
-		return
-	}
-	if errors.Is(err, harness.ErrNoProposal) {
+	case errors.Is(err, harness.ErrNoProposal), errors.Is(err, harness.ErrRevisionLimit), errors.Is(err, harness.ErrCannotRevise), errors.Is(err, harness.ErrCannotFinish):
 		writeError(w, http.StatusConflict, err)
-		return
-	}
-	if err != nil {
+	case err != nil:
 		writeError(w, http.StatusInternalServerError, err)
-		return
+	default:
+		h.writeHarness(w, r, status)
 	}
-	h.GetHarness(w, r)
 }
 
 func (h *Handler) StartHarness(w http.ResponseWriter, r *http.Request) {

@@ -18,42 +18,64 @@ type CommandEdit struct {
 type Approval struct {
 	// The exact pending proposal.index returned by get_harness for this run.
 	Index int `json:"index"`
+	// Supply the pending revision from get_harness. Required after the first revision.
+	Revision int `json:"revision,omitempty"`
 	// Optional replacements for generated commands. The name must match a pending editable activity.
 	Edits []CommandEdit `json:"edits,omitempty"`
 }
 
 type review struct {
-	work     context.Context
-	index    int
-	editable []Activity
-	accepted []Activity
-	approved chan struct{}
-	recorded chan error
+	work      context.Context
+	index     int
+	revision  int
+	canRevise bool
+	canFinish bool
+	change    *RevisionRequest
+	editable  []Activity
+	accepted  []Activity
+	answered  chan struct{}
+	recorded  chan error
 }
 
-// Approve consumes the (run, index) pair once. The worker is the only writer of
-// the run. Wait for its checkpoint so the response cannot show the old proposal.
 func (c *Coordinator) Approve(ctx context.Context, id string, index int, edits ...CommandEdit) error {
+	return c.ApproveStep(ctx, id, Approval{Index: index, Edits: edits})
+}
+
+func (c *Coordinator) ApproveStep(ctx context.Context, id string, approval Approval) error {
+	if approval.Revision == 0 {
+		approval.Revision = 1
+	}
+	return c.answer(ctx, id, approval.Index, approval.Revision, func(p *review) error {
+		if len(approval.Edits) == 0 {
+			return nil
+		}
+		updated, err := applyEdits(p.editable, approval.Edits)
+		if err == nil {
+			p.accepted = updated
+		}
+		return err
+	})
+}
+
+// The worker is the sole writer. Consume this exact version of the proposal
+// once, then wait for its removal to reach the journal before responding.
+func (c *Coordinator) answer(ctx context.Context, id string, index, revision int, respond func(*review) error) error {
 	c.mu.Lock()
 	if err := ctx.Err(); err != nil {
 		c.mu.Unlock()
 		return err
 	}
 	p := c.pending[id]
-	if p == nil || p.index != index || p.work.Err() != nil || c.closed {
+	if p == nil || p.index != index || p.revision != revision || p.work.Err() != nil || c.closed {
 		c.mu.Unlock()
 		return ErrNoProposal
 	}
-	if len(edits) > 0 {
-		updated, err := applyEdits(p.editable, edits)
-		if err != nil {
-			c.mu.Unlock()
-			return err
-		}
-		p.accepted = updated
+	if err := respond(p); err != nil {
+		c.mu.Unlock()
+		return err
 	}
 	delete(c.pending, id)
-	close(p.approved)
+	close(p.answered)
 	c.mu.Unlock()
 	select {
 	case err := <-p.recorded:
@@ -86,13 +108,16 @@ func applyEdits(original []Activity, edits []CommandEdit) ([]Activity, error) {
 	return updated, nil
 }
 
-func (c *Coordinator) stage(ctx context.Context, run *Run, step Step, save func() error) (err error) {
+func (c *Coordinator) stage(ctx context.Context, run *Run, step Step, save func() error) (change *RevisionRequest, err error) {
 	if run.Request.ReviewSteps {
-		p := &review{work: ctx, index: step.Index, approved: make(chan struct{}), recorded: make(chan error, 1)}
+		p := &review{work: ctx, index: step.Index, revision: max(1, step.Revision), answered: make(chan struct{}), recorded: make(chan error, 1)}
 		if err = c.waitForReview(p, run, step, save); err != nil {
-			return err
+			return nil, err
 		}
 		defer func() { p.recorded <- err }()
+		if p.change != nil {
+			return p.change, save()
+		}
 		if p.accepted != nil {
 			step.Activities = p.accepted
 		}
@@ -100,7 +125,7 @@ func (c *Coordinator) stage(ctx context.Context, run *Run, step Step, save func(
 		step.ApprovedAt = &now
 	}
 	run.Steps = append(run.Steps, step)
-	return save()
+	return nil, save()
 }
 
 func (c *Coordinator) waitForReview(p *review, run *Run, proposal Step, save func() error) error {
@@ -108,6 +133,8 @@ func (c *Coordinator) waitForReview(p *review, run *Run, proposal Step, save fun
 	if len(run.Request.Containers) > 0 {
 		proposal.Editable = true
 		p.editable = proposal.Activities
+		p.canRevise = run.Request.Provider != "builtin"
+		p.canFinish = len(run.Steps) > 0 && run.Steps[len(run.Steps)-1].Status == "completed"
 	}
 	run.Proposal = &proposal
 	defer func() { run.Proposal = nil }()
@@ -127,7 +154,7 @@ func (c *Coordinator) waitForReview(p *review, run *Run, proposal Step, save fun
 	c.mu.Unlock()
 
 	select {
-	case <-p.approved:
+	case <-p.answered:
 	case <-p.work.Done():
 	}
 	if err = p.work.Err(); err != nil {

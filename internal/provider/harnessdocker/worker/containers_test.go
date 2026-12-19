@@ -129,3 +129,20 @@ func TestGenerationRulesReflectTheRemainingWork(t *testing.T) {
 	require.Contains(t, containerRules(state), "FINAL step")
 	require.NotContains(t, containerRules(state), "exactly one activity")
 }
+
+func TestReviewerFeedbackIsSeparateFromCompletedHistory(t *testing.T) {
+	const request = `{"state":{
+		"containers":["alpine:3.20"],"activitiesLeft":1,"stepsLeft":1,
+		"feedback":"read prior output",
+		"previousProposal":[{"name":"show","command":"echo original","image":"alpine:3.20","dependsOn":["load"]}],
+		"history":[{"activities":[{"name":"load","image":"alpine:3.20","command":"echo PRIVATE_EDIT > private.txt","proposedCommand":"echo previous > input.txt"}]}]
+	}}`
+	var out bytes.Buffer
+	require.ErrorIs(t, serve(strings.NewReader(request), &out), io.EOF)
+	for _, included := range []string{"Revise previousProposal", "read prior output", "echo original", "input.txt"} {
+		require.Contains(t, out.String(), included)
+	}
+	for _, private := range []string{"PRIVATE_EDIT", "private.txt", "echo previous"} {
+		require.NotContains(t, out.String(), private)
+	}
+}

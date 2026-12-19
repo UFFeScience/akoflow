@@ -68,6 +68,8 @@ func TestGeneratedGraphActivitiesAndNativeRepeats(t *testing.T) {
 		func(a *Action) { a.DependsOn = []string{"make-data", "make_data"} },
 		func(a *Action) { a.Name = "make-data" },
 		func(a *Action) { a.Command = "" },
+		func(a *Action) { a.Command = "# only a comment" },
+		func(a *Action) { a.Command = "if true; then echo 'unfinished'" },
 		func(a *Action) { a.Command = "echo \u202eecho" },
 		func(a *Action) { a.Command = "echo \000" },
 		func(a *Action) { a.Command = strings.Repeat("á", 2049) },
@@ -104,6 +106,8 @@ func TestReviewedCommandReplacesOnlyItsPendingActivity(t *testing.T) {
 	edit := CommandEdit{Name: "write", Command: "echo correct"}
 	for _, edits := range [][]CommandEdit{
 		{{Name: "not-in-proposal", Command: "echo ok"}}, {{Name: "write", Command: " "}}, {edit, edit},
+		{{Name: "write", Command: "# no script"}},
+		{{Name: "write", Command: "echo \"unfinished"}},
 	} {
 		require.ErrorIs(t, c.Approve(t.Context(), start.ID, 1, edits...), ErrInvalidEdits)
 	}

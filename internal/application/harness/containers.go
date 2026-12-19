@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/google/go-containerregistry/pkg/name"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 var activityName = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
@@ -44,7 +45,12 @@ func invalidCommandRune(r rune) bool {
 }
 
 func validCommand(command string) bool {
-	return len(command) <= 4096 && strings.TrimSpace(command) != "" && strings.IndexFunc(command, invalidCommandRune) < 0
+	if len(command) > 4096 || strings.TrimSpace(command) == "" || strings.IndexFunc(command, invalidCommandRune) >= 0 {
+		return false
+	}
+	parser := syntax.NewParser(syntax.Variant(syntax.LangPOSIX))
+	file, err := parser.Parse(strings.NewReader(command), "")
+	return err == nil && len(file.Stmts) > 0
 }
 
 // With only container permissions the agent authors ordinary native activities.
@@ -66,7 +72,7 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 			return nil, fmt.Errorf("copy image exactly from containers")
 		}
 		if !validCommand(a.Command) {
-			return nil, fmt.Errorf("provide one plain command of 1–4096 bytes without hidden control characters")
+			return nil, fmt.Errorf("provide a valid POSIX sh command of 1–4096 bytes without hidden control characters")
 		}
 		count := a.Repeat
 		if count == 0 {

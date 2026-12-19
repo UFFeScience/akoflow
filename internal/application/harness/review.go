@@ -8,7 +8,7 @@ import (
 )
 
 var ErrNoProposal = errors.New("this proposal is no longer pending. Refresh the harness before approving a step")
-var ErrInvalidEdits = errors.New("edit only generated commands in the current proposal, once per activity, using 1–4096 bytes of plain text")
+var ErrInvalidEdits = errors.New("edit only generated commands in the current proposal, once per activity, using valid POSIX sh syntax within 1–4096 bytes")
 
 type CommandEdit struct {
 	Name    string `json:"name"`

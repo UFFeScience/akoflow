@@ -1,0 +1,52 @@
+[
+  {
+    "title": "Ubuntu",
+    "activity": {
+      "name": "ubuntu",
+      "image": "ubuntu:24.04",
+      "run": ". /etc/os-release && echo \"$PRETTY_NAME\"",
+      "cpuLimit": "100m",
+      "memoryLimit": "32Mi"
+    }
+  },
+  {
+    "title": "Debian",
+    "activity": {
+      "name": "debian",
+      "image": "debian:bookworm-slim",
+      "run": ". /etc/os-release && echo \"$PRETTY_NAME\"",
+      "cpuLimit": "100m",
+      "memoryLimit": "32Mi"
+    }
+  },
+  {
+    "title": "Python",
+    "activity": {
+      "name": "python",
+      "image": "python:3.13-slim",
+      "run": "python -c 'print(sum([2, 4, 6]))'",
+      "cpuLimit": "250m",
+      "memoryLimit": "64Mi"
+    }
+  },
+  {
+    "title": "Java",
+    "activity": {
+      "name": "java",
+      "image": "eclipse-temurin:21-jre-noble",
+      "run": "java --version",
+      "cpuLimit": "250m",
+      "memoryLimit": "128Mi"
+    }
+  },
+  {
+    "title": "R",
+    "activity": {
+      "name": "r",
+      "image": "rhub/r-minimal:4.5.2",
+      "run": "Rscript -e 'print(mean(c(2, 4, 6)))'",
+      "cpuLimit": "250m",
+      "memoryLimit": "128Mi"
+    }
+  }
+]

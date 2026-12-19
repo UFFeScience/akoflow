@@ -149,6 +149,9 @@ func routeOperation(node ast.Node) (operation, bool) {
 	if name == "ListWorkflows" {
 		description += " Set query.view to catalog for compact summaries. logicalActivityCount counts diagram activities, repeatedActivityCount counts stacks, and activityCount includes every planned occurrence."
 	}
+	if name == "ListActivityPresets" {
+		description += " Returns Ubuntu, Debian, Python, Java and R container starters. Copy each activity into spec.activities, give it a unique name and set dependsOn as needed. Preview with preview_workflow before creating."
+	}
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
 

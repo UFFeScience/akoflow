@@ -10542,6 +10542,13 @@
     "description": "list activity metric summaries. GET /akoflow-api/execution-runs/{runId}/activity-metrics/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "list_activity_presets",
+    "method": "GET",
+    "path": "/akoflow-api/activity-presets/",
+    "handler": "ListActivityPresets",
+    "description": "list activity presets. GET /akoflow-api/activity-presets/. Uses the daemon API and its domain validation. Returns Ubuntu, Debian, Python, Java and R container starters. Copy each activity into spec.activities, give it a unique name and set dependsOn as needed. Preview with preview_workflow before creating."
+  },
+  {
     "name": "list_archive_instances",
     "method": "GET",
     "path": "/akoflow-api/instances/",

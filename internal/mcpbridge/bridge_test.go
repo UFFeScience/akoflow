@@ -372,6 +372,27 @@ func TestLargeIntegersSurviveDaemonResponsesAndReceiptReplay(t *testing.T) {
 	}
 }
 
+func TestReadOnlyActivityPresetDiscovery(t *testing.T) {
+	bridge := testBridge(t, Read, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/akoflow-api/activity-presets/" {
+			t.Errorf("unexpected presets request %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `[{"title":"Python","activity":{"name":"python","image":"python:3.13-slim","run":"python --version"}}]`)
+	})
+	result := callTool(t, testSession(t, bridge), "list_activity_presets", map[string]any{})
+	data, err := json.Marshal(result.StructuredContent)
+	var catalog struct {
+		Data []struct{ Activity struct{ Image, Run string } }
+	}
+	if err != nil || result.IsError || json.Unmarshal(data, &catalog) != nil || len(catalog.Data) != 1 {
+		t.Fatalf("expected one preset, got %s (%v)", data, err)
+	}
+	if a := catalog.Data[0].Activity; a.Image != "python:3.13-slim" || a.Run != "python --version" {
+		t.Fatalf("unexpected preset: %+v", a)
+	}
+}
+
 func TestWorkflowCatalogReportsActivitiesStacksAndOccurrences(t *testing.T) {
 	bridge := testBridge(t, Read, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/akoflow-api/workflow-definitions/" || r.URL.Query().Get("view") != "catalog" {

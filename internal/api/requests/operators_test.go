@@ -177,17 +177,40 @@ func TestOperatorDataIsQuoted(t *testing.T) {
 }
 
 func TestDistributedJoin(t *testing.T) {
-	for _, op := range []string{"quorum"} {
-		w := readOperator(t, "testdata/operators/"+op+".yaml")
+	w := readOperator(t, "testdata/operators/quorum.yaml")
+	require.Len(t, w.Spec.Activities, 3)
+	require.Equal(t, 2, w.Spec.Flow.Steps[0].Minimum)
+	d, err := w.Domain()
+	require.NoError(t, err)
+	require.Len(t, d.Version.Activities, 4)
+	require.Len(t, d.Version.Dependencies, 3)
+	for i, dep := range d.Version.Dependencies {
+		require.Equal(t, d.Version.Activities[3].ID, dep.ActivityID)
+		require.Equal(t, d.Version.Activities[i].ID, dep.DependsOnActivityID)
+	}
+}
+func TestQuorumExampleThreshold(t *testing.T) {
+	for _, minimum := range []int{2, 3} {
+		w := readOperator(t, "testdata/operators/quorum.yaml")
+		w.Spec.Flow.Steps[0].Minimum = minimum
 		d, err := w.Domain()
 		require.NoError(t, err)
-		require.Len(t, d.Version.Activities, 3)
-		require.Len(t, d.Version.Dependencies, 2)
-		for _, dep := range d.Version.Dependencies {
-			require.Equal(t, d.Version.Activities[2].ID, dep.ActivityID)
+		dir := t.TempDir()
+		for i, a := range d.Version.Activities {
+			cmd := exec.Command(a.Command.Entrypoint, a.Command.Arguments...)
+			cmd.Dir = dir
+			out, err := cmd.CombinedOutput()
+			if i == 3 && minimum == 3 {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err, string(out))
+			}
+			want := []string{"AKOFLOW_DECISION=0", "AKOFLOW_DECISION=0", "AKOFLOW_DECISION=1", "join 2"}
+			require.Contains(t, string(out), want[i])
 		}
 	}
 }
+
 func TestQuorumAcceptsPartialSuccess(t *testing.T) {
 	w := readOperator(t, "testdata/operators/quorum.yaml")
 	w.Spec.Flow.Steps[0].Minimum = 1
@@ -203,7 +226,7 @@ func TestQuorumAcceptsPartialSuccess(t *testing.T) {
 		if i == 0 {
 			require.Contains(t, string(out), "AKOFLOW_DECISION=7")
 		}
-		if i == 2 {
+		if i == 3 {
 			require.Contains(t, string(out), "join 1")
 		}
 	}
@@ -215,14 +238,14 @@ func TestJoinLimitsAndValidation(t *testing.T) {
 	step.MaxParallel = 1
 	d, err := w.Domain()
 	require.NoError(t, err)
-	require.Len(t, d.Version.Dependencies, 2)
+	require.Len(t, d.Version.Dependencies, 3)
 	require.Equal(t, d.Version.Activities[0].ID, d.Version.Dependencies[0].DependsOnActivityID)
 	for _, mutate := range []func(*Step){
 		func(s *Step) { s.MaxParallel = -1 },
 		func(s *Step) { s.Steps[0].Operator = "map" },
 		func(s *Step) { s.Steps[0].Activity = "absent" },
-		func(s *Step) { s.ID = "work" },
-		func(s *Step) { s.Minimum = 3 },
+		func(s *Step) { s.ID = "sensor-a" },
+		func(s *Step) { s.Minimum = 4 },
 	} {
 		sample := readOperator(t, "testdata/operators/quorum.yaml")
 		mutate(&sample.Spec.Flow.Steps[0])

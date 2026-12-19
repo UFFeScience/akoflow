@@ -3,14 +3,26 @@ spec:
   namespace: science
   image: bash:5.2
   activities:
-  - name: work
-    run: echo "work ${AKOFLOW_ITEM:-} ${AKOFLOW_PARAM_RATE:-} ${AKOFLOW_ITERATION:-}"
-  - name: finish
-    run: echo done
+    - name: sensor-a
+      run: |
+        reading=21
+        echo "Sensor A measured ${reading} C"
+        test "$reading" -le 25
+    - name: sensor-b
+      run: |
+        reading=23
+        echo "Sensor B measured ${reading} C"
+        test "$reading" -le 25
+    - name: sensor-c
+      run: |
+        reading=31
+        echo "Sensor C measured ${reading} C"
+        test "$reading" -le 25
   flow:
     steps:
-    - operator: quorum
-      steps:
-      - activity: work
-      - activity: finish
-      minimum: 2
+      - operator: quorum
+        minimum: 2
+        steps:
+          - activity: sensor-a
+          - activity: sensor-b
+          - activity: sensor-c

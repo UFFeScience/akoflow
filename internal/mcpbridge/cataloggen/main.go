@@ -152,6 +152,9 @@ func routeOperation(node ast.Node) (operation, bool) {
 	if name == "ListHarnesses" {
 		description += " Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone."
 	}
+	if name == "ListActivityPresets" {
+		description += " Returns Ubuntu, Debian, Python, Java and R container starters. Copy each activity into spec.activities, give it a unique name and set dependsOn as needed. Preview with preview_workflow before creating."
+	}
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
 

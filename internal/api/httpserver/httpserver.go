@@ -373,6 +373,7 @@ func registerSSHKeyRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_ap
 
 func registerWorkflowRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_api_handler.Handler) {
 	mux.HandleFunc("POST /akoflow-api/shell-command-validations/", http_config.KernelHandler(workflowEngine.ValidateShellCommand))
+	mux.HandleFunc("GET /akoflow-api/activity-presets/{$}", http_config.KernelHandler(workflowEngine.ListActivityPresets))
 	mux.HandleFunc("POST /akoflow-api/workflow-definitions/", http_config.KernelHandler(workflowEngine.CreateWorkflow))
 	mux.HandleFunc("POST /akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/", http_config.KernelHandler(workflowEngine.ReviseWorkflow))
 	mux.HandleFunc("POST /akoflow-api/workflow-definitions/preview/", http_config.KernelHandler(workflowEngine.PreviewWorkflow))

@@ -3,13 +3,25 @@ title: Workflow operators
 description: Configure decisions, iteration, synchronization and events with runnable YAML and interactive Hub examples.
 ---
 
+import OperatorGallery from "@site/src/components/OperatorGallery";
+
 # Workflow operators
+
+Select one of the 12 operators and inspect its activities in the live AkôFlow Hub preview. Open the YAML below each example to see where the command ends and the control flow begins.
+
+## Gallery
+
+<OperatorGallery />
+
+## Using the examples
 
 These examples require a daemon and Desktop with structured flow support. Existing DAGs still use `dependsOn`. Keep schedules in `spec.triggers`.
 
 Open **Workflows → Create workflow → Add first step**, choose an operator and edit its settings. Use **+** on a node to append another step. The Bash field changes only the named activity's `run`. The operator in `spec.flow.steps` controls its calls. Edit saves a new version. Duplicate gives the copy a new identity.
 
-Open an example in the [Hub gallery](https://hub.akoflow.com/operators), download its YAML and import it into Desktop. Review the image and commands before planning a real run. The examples use Bash 5.2. They do not start automatically. For API validation, post the document to `/akoflow-api/workflow-definitions/preview/` as JSON or use MCP `preview_workflow`. The creation and revision tools are `create_workflow` and `revise_workflow`.
+Download the YAML and import it into Desktop. The examples use Bash 5.2. Review the image and commands before planning a real run. Previewing a workflow does not run it.
+
+For API validation, post the document to `/akoflow-api/workflow-definitions/preview/` as JSON or use MCP `preview_workflow`. The creation and revision tools are `create_workflow` and `revise_workflow`.
 
 ## if
 
@@ -174,7 +186,7 @@ spec:
 
 ## quorum
 
-Both participants must succeed because minimum is 2. Set minimum to 1 to accept one successful participant.
+Three sensors check a 25 °C limit in parallel. A (21 °C) and B (23 °C) pass. C (31 °C) returns exit code 1. After all three report, the quorum succeeds with two votes. Set minimum to 3 to see it fail.
 
 [Inspect quorum in the Hub](https://hub.akoflow.com/operators/quorum)
 
@@ -184,17 +196,29 @@ spec:
   namespace: science
   image: bash:5.2
   activities:
-    - name: work
-      run: echo "work ${AKOFLOW_ITEM:-} ${AKOFLOW_PARAM_RATE:-} ${AKOFLOW_ITERATION:-}"
-    - name: finish
-      run: echo done
+    - name: sensor-a
+      run: |
+        reading=21
+        echo "Sensor A measured ${reading} C"
+        test "$reading" -le 25
+    - name: sensor-b
+      run: |
+        reading=23
+        echo "Sensor B measured ${reading} C"
+        test "$reading" -le 25
+    - name: sensor-c
+      run: |
+        reading=31
+        echo "Sensor C measured ${reading} C"
+        test "$reading" -le 25
   flow:
     steps:
       - operator: quorum
-        steps:
-          - activity: work
-          - activity: finish
         minimum: 2
+        steps:
+          - activity: sensor-a
+          - activity: sensor-b
+          - activity: sensor-c
 ```
 
 ## try

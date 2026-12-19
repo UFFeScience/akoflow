@@ -23,6 +23,8 @@ var ErrUnknownProvider = errors.New("unsupported Harness provider")
 var ErrNotConnected = errors.New("connect this Harness provider before using it")
 var ErrCredentials = errors.New("the daemon cannot access the Harness credential store")
 
+var providerIDs = [...]string{OpenCode, OpenRouter, Ollama}
+
 type Store interface {
 	Save(id, value string) (string, error)
 	Load(id string) (string, error)
@@ -77,7 +79,7 @@ func (c *Client) provider(id string) (Provider, error) {
 
 func (c *Client) Providers() []Provider {
 	var result []Provider
-	for _, id := range []string{OpenCode, OpenRouter, Ollama} {
+	for _, id := range providerIDs {
 		conn, err := c.load(id)
 		if err != nil {
 			provider, _ := c.provider(id)

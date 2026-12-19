@@ -211,11 +211,22 @@ Use distinct dependencies from history or earlier in this batch. Numeric observa
 Respect stepsLeft, activitiesLeft, estimatedCostLeft, time and capacity. Optional repeat creates independent copies up to maxPerTemplate.
 Fix any correction. Set done=true if these actions fulfill the goal. If history already fulfills it, return actions=[] and done=true.`
 
+const repeatInstruction = `Build the next batch for workflow.goal. Return a single JSON object with a short reason, an ordered array of actions and a boolean done.
+An action has name, image, command, dependsOn and repeat. Copy provided commands word for word. Use names, commands, images and counts requested in workflow.goal. Never add shell loops, extra commands or file access to an explicit command. Use only workflow.containers and only installed tools. Commands use portable sh, relative paths and up to 4096 bytes. No network, secrets, installs, host access or container management.
+Each name is unique and uses 1–63 lowercase letters, digits or internal hyphens. Multiple actions can run concurrently. A dependency is an earlier name, not a file.
+The scheduler expands repeat. Use repeat=1 by default. An action named "sample" with repeat=2 creates "sample" and "sample-2". A join needs dependsOn=["sample","sample-2"]. Never declare the copies yourself. The sum of repeats must fit activitiesLeft. If the goal supplies commands, copy them exactly.`
+
 func containerRules(s snapshot) string {
 	if len(s.History) == 0 && (s.ActivitiesLeft == 1 || s.Profile.ID == "cautious" && s.StepsLeft == 1) {
 		return singleActivityInstruction
 	}
 	rules := containerInstruction
+	if s.MaxPerTemplate > 1 && s.ActivitiesLeft > 1 && s.Profile.ID != "cautious" {
+		if s.StepsLeft == 1 && len(s.History) == 0 {
+			return repeatInstruction + "\nStart with dependsOn=[] for the first activity. This is your FINAL step. Set done=true."
+		}
+		rules += "\nUse repeat=1 unless multiple copies are requested. The scheduler expands repeat=2 for sample into sample and sample-2. Never add a shell loop or declare the copies yourself. To join both use dependsOn=[\"sample\",\"sample-2\"]."
+	}
 	if s.Profile.ID == "cautious" || s.ActivitiesLeft == 1 {
 		rules += "\nProvide exactly one activity in this answer."
 	}

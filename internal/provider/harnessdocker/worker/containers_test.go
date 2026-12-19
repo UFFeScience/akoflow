@@ -140,6 +140,12 @@ func TestGenerationRulesReflectTheRemainingWork(t *testing.T) {
 	state.Profile.ID = "parallel"
 	require.Contains(t, containerRules(state), "FINAL step")
 	require.NotContains(t, containerRules(state), "exactly one activity")
+	state.MaxPerTemplate = 2
+	require.Contains(t, containerRules(state), "scheduler expands repeat")
+	require.Contains(t, containerRules(state), "FINAL step")
+	state.StepsLeft = 3
+	require.Contains(t, containerRules(state), "sample-2")
+	require.NotContains(t, containerRules(state), "FINAL step")
 }
 
 func TestReviewerFeedbackIsSeparateFromCompletedHistory(t *testing.T) {

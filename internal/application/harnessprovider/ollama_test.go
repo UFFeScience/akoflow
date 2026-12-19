@@ -9,6 +9,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestOllamaBatchSchemaForRepeatedActivitiesAndRetries(t *testing.T) {
+	workflow := map[string]any{
+		"containers": []string{"alpine:3.20"}, "profile": map[string]string{"id": "parallel"},
+		"activitiesLeft": 4, "maxPerTemplate": 2,
+	}
+	format := func() map[string]any {
+		data, err := json.Marshal(map[string]any{"workflow": workflow})
+		require.NoError(t, err)
+		return ollamaFormat(string(data))
+	}
+	bounds := func() map[string]any {
+		d := format()["json_schema"].(map[string]any)["schema"].(map[string]any)
+		return d["properties"].(map[string]any)["actions"].(map[string]any)
+	}
+	first := bounds()
+	require.Equal(t, 1, first["minItems"])
+	require.Equal(t, 4, first["maxItems"])
+	require.Contains(t, first["items"].(map[string]any)["required"], "repeat")
+	workflow["history"] = []any{map[string]any{"activities": []any{}}}
+	require.Equal(t, 0, bounds()["minItems"])
+	workflow["profile"] = map[string]string{"id": "cautious"}
+	require.Equal(t, "json_object", format()["type"])
+	workflow["correction"] = "repair"
+	require.Equal(t, 1, bounds()["maxItems"])
+	require.NotContains(t, bounds()["items"].(map[string]any)["required"], "repeat")
+	delete(workflow, "containers")
+	require.Equal(t, "json_object", format()["type"])
+}
+
 func TestOllamaRevisionSchema(t *testing.T) {
 	for _, original := range []string{"prompt", `{"workflow":{"containers":["alpine:3.20"]}}`, `{"feedback":"edit","containers":["busybox"]}`} {
 		require.Equal(t, map[string]any{"type": "json_object"}, ollamaFormat(original))

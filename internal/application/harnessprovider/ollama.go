@@ -2,18 +2,48 @@ package harnessprovider
 
 import "encoding/json"
 
-// A revision must return exactly one replacement batch. Restrict its structure
-// during local decoding, then apply the daemon's normal graph validation.
+type ollamaBatch struct {
+	Containers                     []string
+	Profile                        struct{ ID string }
+	ActivitiesLeft, MaxPerTemplate int
+	History                        []json.RawMessage
+	Correction                     string
+}
+
+// Use constrained decoding for revisions, repeated work and retries. Native
+// admission still checks the expanded graph, shell syntax and image permissions.
 func ollamaFormat(prompt string) map[string]any {
-	var s struct {
-		Containers                     []string
-		Feedback                       string
-		PreviousProposal               []json.RawMessage
-		Profile                        struct{ ID string }
-		ActivitiesLeft, MaxPerTemplate int
+	var request struct {
+		ollamaBatch
+		Workflow         *ollamaBatch
+		Feedback         string
+		PreviousProposal []json.RawMessage
 	}
-	if json.Unmarshal([]byte(prompt), &s) != nil || len(s.Containers) == 0 || s.Feedback == "" || len(s.PreviousProposal) == 0 || s.ActivitiesLeft < 1 {
-		return map[string]any{"type": "json_object"}
+	plain := map[string]any{"type": "json_object"}
+	if json.Unmarshal([]byte(prompt), &request) != nil {
+		return plain
+	}
+	s, revision := request.ollamaBatch, request.Workflow == nil
+	if revision {
+		if request.Feedback == "" || len(request.PreviousProposal) == 0 {
+			return plain
+		}
+	} else {
+		s = *request.Workflow
+		if s.Correction == "" && (s.Profile.ID == "cautious" || s.MaxPerTemplate <= 1 || s.ActivitiesLeft <= 1) {
+			return plain
+		}
+	}
+	if len(s.Containers) == 0 || s.ActivitiesLeft < 1 {
+		return plain
+	}
+	return s.schema(revision)
+}
+
+func (s ollamaBatch) schema(revision bool) map[string]any {
+	minimum := 1
+	if !revision && len(s.History) > 0 {
+		minimum = 0
 	}
 	maximum := s.ActivitiesLeft
 	if s.Profile.ID == "cautious" {
@@ -25,24 +55,28 @@ func ollamaFormat(prompt string) map[string]any {
 		"command":   map[string]any{"type": "string"},
 		"dependsOn": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 	}
+	required := []string{"name", "image", "command", "dependsOn"}
 	if maximum > 1 && s.MaxPerTemplate > 1 {
 		fields["repeat"] = map[string]any{"type": "integer", "minimum": 1, "maximum": min(maximum, s.MaxPerTemplate)}
+		if !revision {
+			required = append(required, "repeat")
+		}
 	}
 	action := map[string]any{
 		"type": "object", "additionalProperties": false, "properties": fields,
-		"required": []string{"name", "image", "command", "dependsOn"},
+		"required": required,
 	}
 	decision := map[string]any{
 		"type": "object", "additionalProperties": false,
 		"required": []string{"reason", "actions", "done"},
 		"properties": map[string]any{
 			"reason":  map[string]any{"type": "string"},
-			"actions": map[string]any{"type": "array", "items": action, "minItems": 1, "maxItems": maximum},
+			"actions": map[string]any{"type": "array", "items": action, "minItems": minimum, "maxItems": maximum},
 			"done":    map[string]any{"type": "boolean"},
 		},
 	}
 	return map[string]any{
 		"type":        "json_schema",
-		"json_schema": map[string]any{"name": "harness_revision", "strict": true, "schema": decision},
+		"json_schema": map[string]any{"name": "harness_decision", "strict": true, "schema": decision},
 	}
 }

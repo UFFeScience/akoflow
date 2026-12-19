@@ -249,7 +249,7 @@ func TestRevisionDeadlineAndCancellation(t *testing.T) {
 }
 
 func TestRevisionFailurePreservesCompletedSteps(t *testing.T) {
-	for _, scenario := range []string{"empty", "provider", "image"} {
+	for _, scenario := range []string{"empty", "provider", "image", "syntax"} {
 		t.Run(scenario, func(t *testing.T) {
 			j := newReviewJournal()
 			c := New(t.Context(), j)
@@ -261,6 +261,8 @@ func TestRevisionFailurePreservesCompletedSteps(t *testing.T) {
 				switch scenario {
 				case "provider":
 					return Decision{}, errors.New("inference unavailable")
+				case "syntax":
+					return Decision{}, ErrFormat
 				case "image":
 					return Decision{Reason: "bad", Actions: []Action{{Name: "other", Image: "unknown", Command: "exit 1"}}}, nil
 				default:
@@ -273,16 +275,26 @@ func TestRevisionFailurePreservesCompletedSteps(t *testing.T) {
 			require.NoError(t, c.Approve(t.Context(), run.ID, 1))
 			second := j.next(t)
 			require.NoError(t, c.Revise(t.Context(), run.ID, RevisionRequest{Index: 2, Revision: 1, Feedback: "adjust"}))
+			if scenario != "provider" {
+				kept := j.next(t)
+				require.Contains(t, kept.Proposal.RevisionError, "previous commands")
+				require.Equal(t, 2, kept.Proposal.Revision)
+				require.Equal(t, second.Proposal.Activities, kept.Proposal.Activities)
+				require.Equal(t, second.Steps, kept.Steps)
+				require.ErrorIs(t, c.Approve(t.Context(), run.ID, 2), ErrNoProposal)
+				require.NoError(t, c.ApproveStep(t.Context(), run.ID, Approval{Index: 2, Revision: 2}))
+				final := await(t, j.journal)
+				require.Equal(t, "completed", final.Status)
+				require.Len(t, final.Steps, 2)
+				require.Equal(t, second.Proposal.Activities, final.Steps[1].Activities)
+				return
+			}
 			final := await(t, j.journal)
 			require.Equal(t, "failed", final.Status)
 			require.Nil(t, final.Proposal)
 			require.Equal(t, second.Steps, final.Steps)
 			require.Equal(t, "graph", final.WorkflowID)
-			if scenario == "provider" {
-				require.Contains(t, final.Error, "inference unavailable")
-			} else {
-				require.Contains(t, final.Error, "three attempts")
-			}
+			require.Contains(t, final.Error, "inference unavailable")
 		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 )
 
 var ErrFormat = errors.New("return only a JSON decision matching the requested schema")
+var errInvalidDecision = errors.New("invalid harness decision after three attempts")
 var ErrBusy = errors.New("four harnesses are already active")
 var ErrInactive = errors.New("harness is no longer active")
 var ErrClosed = errors.New("harness coordinator is shutting down")
@@ -244,7 +245,7 @@ func (s State) choose(agent Agent) (Step, bool, error) {
 		}
 		s.Correction = err.Error()
 	}
-	return Step{}, false, fmt.Errorf("invalid harness decision after three attempts: %s", s.Correction)
+	return Step{}, false, fmt.Errorf("%w: %s", errInvalidDecision, s.Correction)
 }
 
 func (s State) hasNextActivity() bool {

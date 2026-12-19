@@ -73,6 +73,7 @@ type Run struct {
 }
 
 type Step struct {
+	RevisionError    string     `json:"revisionError,omitempty"`
 	Revision         int        `json:"revision,omitempty"`
 	Feedback         string     `json:"feedback,omitempty"`
 	Editable         bool       `json:"editable,omitempty"`

@@ -58,6 +58,8 @@ func (c *Coordinator) nextStep(ctx context.Context, r *Run, s State, t Task, age
 		revision = 1
 	}
 	deadline, _ := ctx.Deadline()
+	var previous Step
+	var previousDone bool
 	for {
 		if err := ctx.Err(); err != nil {
 			return Step{}, false, err
@@ -69,6 +71,11 @@ func (c *Coordinator) nextStep(ctx context.Context, r *Run, s State, t Task, age
 		s.Capacity = capacity
 		s.SecondsLeft = int(time.Until(deadline).Seconds())
 		step, done, err := s.choose(agent)
+		if revision > 1 && errors.Is(err, errInvalidDecision) && ctx.Err() == nil {
+			step, done, err = previous, previousDone, nil
+			step.Capacity, step.SecondsLeft = s.Capacity, s.SecondsLeft
+			step.RevisionError = "The model did not return a valid revision. The previous commands are still pending. Review them before approving."
+		}
 		if err != nil || len(step.Activities) == 0 {
 			return step, done, err
 		}
@@ -81,6 +88,7 @@ func (c *Coordinator) nextStep(ctx context.Context, r *Run, s State, t Task, age
 			return Step{Reason: fmt.Sprintf("Finished by the reviewer after step %d. The pending proposal was discarded.", len(r.Steps))}, true, nil
 		}
 		revision++
+		previous, previousDone = step, done
 		s.Feedback = change.Feedback
 		s.PreviousProposal = make([]Action, 0, len(step.Activities))
 		for _, a := range step.Activities {

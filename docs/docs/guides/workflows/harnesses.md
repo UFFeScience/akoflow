@@ -1,19 +1,48 @@
 ---
 title: Build a workflow with a Harness
 sidebar_label: Harnesses
-description: Give an agent a goal and an approved list of activities. Inspect how the workflow grows after each decision.
+description: Start with a goal and a list of permitted container images. Review each new activity as it appears on the workflow graph.
 ---
 
 # Build a workflow with a Harness
 
-A Harness uses a goal, a catalog of approved activities and a budget to choose the next step of a workflow. One step can add several activities. AkôFlow saves a new version of the same workflow after each accepted decision. Open any completed workflow to edit, duplicate, export or run it independently.
+A Harness can start on an empty graph. Give it a goal and allow the container images it can use. A connected model proposes activities, commands and dependencies as the workflow grows. One step can add several activities. AkôFlow saves a new version of the same workflow after each accepted decision. Open any completed workflow to edit, duplicate, export or run it independently.
 
 Use a matching Desktop and daemon with Harness support. The daemon needs Docker with Linux containers on amd64 or arm64. It builds a small worker on first use with the local Go toolchain, included in the daemon image. Each Harness runs in its own read-only container with no network, Docker socket or host folders. The daemon handles model requests and submits ordinary workflow activities to the selected environment.
 
-## Try the three-step example
+## Build from an empty graph
+
+1. Open **Workflows → Definitions** and create a workflow. Select **Build with harness** on the empty diagram or **Add harness** in its toolbar. You can also open **Harnesses → New harness**.
+2. Click an image such as `alpine:3.20` on the **Allowed containers** card or add a registry reference. Use an image with a compatible shell. Pin a digest when the exact image matters.
+3. Select the model on the toolbar to configure a provider. A connected Ollama model can be selected automatically. The **Built-in** option checks each permitted image with a simple script. Choose a model to interpret your goal.
+4. Pick **One at a time** and enter a goal on the Harness node. For example, “Write 4, 6 and 8 on separate lines in numbers.txt. In the next activity, read every line, calculate the sum and report it with AKOFLOW_METRIC count. Finish after two activities.”
+5. Start in **Compose only** with **Review each step** enabled. A dashed card shows the next proposal. Check the command, image and dependencies. Click **Approve step** to add it. Inspect the first saved version while the agent decides what to do next.
+6. Select a step to replay that version or click an activity for its details. When the run finishes, select **Open workflow**. Inside the editor, **Use in editor** previews changes to your draft. Confirm **Add to workflow** to keep editing. You can undo that import before making further edits.
+
+The Harness is a control node. The saved graph contains only native activities and their dependencies. A step can create independent branches, join previous outputs or repeat an activity. Each new version includes the preceding steps. Multiple Harnesses produce separate workflows.
+
+### Adjust a proposal
+
+Use **Ask for changes** to tell the model what needs to change. For example, “Use the existing file and include the first line in the sum.” A revision replaces the pending proposal without saving a workflow version or running any command. The model sees the proposed code and your explicit comment. It does not receive edits you type in the command editor. Changing a filename manually may require an explicit reminder in the next step.
+
+Review the returned proposal. If the model returns invalid revisions after three attempts, the previous commands remain pending with a warning. A model connection failure can stop the run. You can request up to three revisions for each pending step. Each request uses the remaining time and can incur model charges.
+
+**Edit command** lets you correct a generated command directly. Check the final text before approving it. The activity history retains the original suggestion. If a previous step already achieved the goal, choose **Finish here** to discard the pending proposal and keep the completed workflow.
+
+### Execute generated activities
+
+Open the mode selector, choose **Real execution**, and select an execution environment. AkôFlow requires explicit review of each generated batch in this mode. Check the complete shell commands and their intended effects on files and external services. An image permission limits the image the model can choose. The programs in an approved activity run with the capabilities of its normal execution environment. Use an isolated environment suitable for the proposed work.
+
+The default generated activity requests one CPU and 256 MiB of memory. Simulation uses a one-second placeholder per newly authored activity. This estimate cannot predict the actual runtime of an unknown program. Check the execution logs for measured output. In the sum example the expected value is 18.
+
+## Reuse a predefined activity catalog
+
+You can constrain the agent to existing commands through **Activity source → Reuse existing activities**. Select a source workflow, then toggle eligible cards on its graph. Selecting a card lets you inspect the original command and choose a required result. Return to **Start from containers** to build from scratch.
+
+### Try the three-step example
 
 1. Open **Workflows → Harnesses → New harness**.
-2. Select **Built-in demo · Alpine**, **Use demo goal**, **Adaptive** and **Built-in**. The built-in provider follows dependency order without a model account. It ignores the text of the goal.
+2. Choose **Activity source → Reuse existing activities**. Select **Built-in demo · Alpine**, **Use demo goal**, **Adaptive** and **Built-in**. The built-in provider follows dependency order without a model account. It ignores the text of the goal.
 3. Start in **Compose only**. Open each decision to see which part of the graph it added.
 4. Open the resulting workflow. Use **Use settings** on the Harness run to start a separate experiment with the same configuration.
 
@@ -35,13 +64,13 @@ While waiting, the daemon records the proposal in the Harness history. It create
 
 ## Save a Harness for later
 
-Fill out the form, add **Experiment context** if you want to record the evaluation criteria, then choose **Save as preset** and enter a unique name. Saving a preset creates no workflow, submits no tasks and makes no inference request. A preset stores provider and model IDs. The corresponding connection stays on the daemon.
+Enter a goal on the Harness card. To record evaluation criteria, open the model settings and add **Context**. Choose **Save as preset** and enter a unique name. Saving a preset creates no workflow, submits no tasks and makes no inference request. A preset stores provider and model IDs. The corresponding connection stays on the daemon.
 
-Choose **Use preset** in the Harness list to review a fresh run. Check the catalog version, current model and environment before starting. Changes to a preset leave past decisions and workflows intact. If someone edits it while your form is open, reload before saving again.
+Choose **Use preset** in the Harness list to review a fresh run. Check the catalog version, current model and environment before starting. Changes to a preset leave past decisions and workflows intact. If someone edits it while the canvas is open, reload before saving again.
 
 ## Make the next step depend on a result
 
-Choose **Built-in demo · Decide from a score**, a model, **One at a time** and **Real execution**. Keep the limits at two steps and two activities. Leave the required result empty so either outcome is allowed.
+Choose **Activity source → Reuse existing activities**, then **Built-in demo · Decide from a score**, a model, **One at a time** and **Real execution**. Keep the limits at two steps and two activities. Leave the required result empty so either outcome is allowed.
 
 > First evaluate. Look at the score in the previous step. Select accept when score is at least 0.8. Otherwise select improve. Finish after exactly two activities.
 
@@ -49,7 +78,7 @@ The first activity prints the example value `AKOFLOW_METRIC score=0.72`. The exp
 
 ### Connect a model
 
-Choose the provider in the Harness form and connect it to the selected daemon. Pick a model after the daemon has checked the connection.
+Select the model on the toolbar, choose a provider and connect it to the selected daemon. Pick a model after the daemon has checked the connection.
 
 | Provider | Connection |
 | --- | --- |
@@ -57,9 +86,9 @@ Choose the provider in the Harness form and connect it to the selected daemon. P
 | OpenRouter | Enter an API key for your OpenRouter account. |
 | OpenCode Zen | Enter a Zen API key. The model selector includes models that advertise the chat completions API. |
 
-The daemon stores connection details separately from workflow definitions. The selected model receives the goal, experiment context, activity names, image references, dependencies, resource limits, available capacity, earlier decisions' activities, numeric results and remaining budget. Commands, credentials, file contents and raw logs stay out of the model request. Keep sensitive information out of names, goals, context and metric values. The goal and context appear in the run history. If the account changes while a model is running, the daemon discards its pending decision.
+The daemon stores connection details separately from workflow definitions. The selected model receives the goal, experiment context, activity names, image references, dependencies, resource limits, available capacity, earlier decisions' activities, numeric results and remaining budget. For generated activities, the worker can infer output filenames from simple redirections in the original suggestion. It includes those names in the next decision. A revision also includes the original proposal. Local command edits, template scripts, credentials, file contents and raw logs stay out of model requests. Keep sensitive information out of names, goals, context and metric values. The goal and context appear in the run history. If the account changes while a model is running, the daemon discards its pending decision.
 
-A step allows at most three model calls to correct malformed or disallowed decisions. Hosted inference can incur charges even in compose mode. The optional compute budget compares cumulative HEFT estimates against your limit before submission. Actual resource charges can differ. The limit excludes provider fees.
+Each decision or revision allows at most three model calls to correct malformed or disallowed decisions. Hosted inference can incur charges even in compose mode. The optional compute budget compares cumulative HEFT estimates against your limit before submission. Actual resource charges can differ. The limit excludes provider fees.
 
 ## Use your own activities
 
@@ -95,7 +124,26 @@ id=$(curl --fail-with-body -sS -H "$auth" -H "Content-Type: application/json" \
 curl --fail-with-body -sS -H "$auth" "$AKOFLOW_API_URL/harnesses/$id/" | jq
 ```
 
-Repeat the last request until the status changes from `running`. For simulation or execution, supply `environmentId` and change `mode` to `simulate` or `execute`. Real execution requires the reviewed `catalogVersion`. POST to `/harnesses/{runId}/cancel/` to cancel.
+Repeat the last request until the status changes from `running`. For simulation or execution, supply `environmentId` and change `mode` to `simulate` or `execute`. For an existing catalog, real execution requires the reviewed `catalogVersion`. POST to `/harnesses/{runId}/cancel/` to cancel.
+
+### Start with image permissions only
+
+For a daemon with `supportsContainers`, send this body to `POST /harnesses/` or the MCP tool `start_harness`. Replace the model ID with an available model from your connected provider. Omit the workflow ID, catalog version and template selection.
+
+```json
+{
+  "profileId": "cautious",
+  "goal": "Write 4, 6 and 8 to numbers.txt. In a second activity sum every line.",
+  "containers": ["alpine:3.20"],
+  "provider": "ollama",
+  "model": "qwen2.5:3b",
+  "mode": "compose",
+  "reviewSteps": true,
+  "maxSteps": 2,
+  "maxActivities": 2,
+  "timeoutMinutes": 15
+}
+```
 
 ### Approve a proposed step
 
@@ -106,8 +154,10 @@ curl --fail-with-body -sS -H "$auth" -H "Content-Type: application/json" \
   --data '{"index":1}' "$AKOFLOW_API_URL/harnesses/$id/approve/" | jq
 ```
 
-Only the current proposal can be approved. A duplicate or stale approval returns HTTP 409. Read the run again before deciding on another batch. Each accepted step records `approvedAt`. Approval cannot edit activities, change the environment or expand permissions.
+Only the current proposal can be approved. A duplicate or stale approval returns HTTP 409. Read the run again before deciding on another batch. Each accepted step records `approvedAt`. An editable proposal accepts an optional array of `edits` with the generated activity's exact `name` and replacement `command`. Approvals preserve the reviewed image, dependencies, environment and permissions.
 
-MCP exposes `list_harnesses`, `get_harness`, `get_harness_catalog`, `list_harness_providers` and `list_harness_models`. Write access adds `start_harness`, `approve_harness_step` and `cancel_harness`. For approval, supply `path.runId` and `body.index` from the reviewed proposal. Supply a unique `requestId` for each new write and reuse it for retries. Configure accounts through Desktop or the dedicated provider credentials endpoint.
+For a pending generated proposal, include its exact `revision` with the index. An omitted revision is valid only on the first proposal. To ask for changes, send `{"index":2,"revision":1,"feedback":"Include every line in the sum."}` to `POST /harnesses/{runId}/revise/`. A 202 response means the daemon accepted the request. Poll until the next proposal arrives, check `revision` and `revisionError`, then approve the reviewed version. To finish with existing results, send the current index and revision with `"finish":true` instead of feedback. This requires a completed step and a pending container-based proposal.
+
+MCP exposes `list_harnesses`, `get_harness`, `get_harness_catalog`, `list_harness_providers` and `list_harness_models`. Write access adds `start_harness`, `approve_harness_step`, `revise_harness_step` and `cancel_harness`. For approval, supply `path.runId` and `body.index` from the reviewed proposal. Supply a unique `requestId` for each new write and reuse it for retries. Configure accounts through Desktop or the dedicated provider credentials endpoint.
 
 Use `list_harnesses` to find saved presets. Read one with `get_harness_preset`, save one with `create_harness_preset`, or pass its latest revision to `update_harness_preset`. Deletion through `delete_harness_preset` requires admin confirmation and the current revision.

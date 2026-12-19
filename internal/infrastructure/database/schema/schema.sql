@@ -1019,3 +1019,12 @@ CREATE TABLE execution_gates (
 -- Webhook fields
 ALTER TABLE execution_gates ADD COLUMN fields_json TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE execution_gates ADD COLUMN payload_json TEXT;
+
+-- Harness runs
+CREATE TABLE harness_runs (
+    id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    updated_ns INTEGER NOT NULL,
+    document TEXT NOT NULL
+);
+CREATE INDEX harness_runs_updated ON harness_runs(updated_ns DESC);

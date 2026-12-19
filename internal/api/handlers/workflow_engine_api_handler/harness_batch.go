@@ -19,6 +19,8 @@ import (
 // HarnessBatch materializes the cumulative graph as a new native version.
 // Only the daemon supplies PriorRuns, keyed by the already executed activity name.
 type HarnessBatch struct {
+	onPrepared    func(HarnessBatchResult) error
+	CostLeft      *float64
 	Step          int
 	WorkflowID    string
 	Workflow      requests.Workflow
@@ -45,6 +47,7 @@ func (h *Handler) harnessDefinition(ctx context.Context, wf requests.Workflow, w
 }
 
 type HarnessBatchResult struct {
+	Estimate    domain.PredictedMetrics
 	WorkflowID  string
 	PlanID      string
 	RunID       string
@@ -94,11 +97,20 @@ func (h *Handler) ExecuteHarnessBatch(ctx context.Context, batch HarnessBatch, s
 	} else {
 		projectHarnessEstimates(&run.Plan, run.Resources)
 	}
+	result.Estimate = run.Plan.Predicted
+	if err = checkHarnessEstimate(ctx, batch, result.Estimate); err != nil {
+		return result, err
+	}
 	if mode == domain.ExecutionModeReal {
 		resolveDirectOCIImages(&run.Workflow)
 		run.FileRetention = &domainexecution.FileRetention{Mode: "all"}
 		run.HarnessInputs, err = h.harnessRecordedInputs(ctx, full.Workflow, ids, batch.PriorRuns)
 		if err != nil {
+			return result, err
+		}
+	}
+	if batch.onPrepared != nil {
+		if err = batch.onPrepared(result); err != nil {
 			return result, err
 		}
 	}
@@ -177,7 +189,7 @@ func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.Workflo
 					return err
 				}
 			}
-			result.Observation = harnessObservation(*run, workflow, handles)
+			result.Observation = harnessObservation(*run, workflow, handles, result.Tasks...)
 			return nil
 		case domain.ExecutionRunCancelled, domain.ExecutionRunFailed:
 			return fmt.Errorf("native execution %s %s, see execution details", run.ID, run.Status)
@@ -202,16 +214,25 @@ func (h *Handler) cancelHarnessRun(ctx context.Context, id string) error {
 
 // Only explicitly marked numeric metrics may leave the daemon. Activity output,
 // stderr, paths, handle metadata and arbitrary metric names stay on the runner.
-func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion, handles []domain.ActivityHandle) string {
+func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion, handles []domain.ActivityHandle, tasks ...domain.TaskExecution) string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "mode=%s completed=%d seconds=%.4g cost=%.4g", run.Mode, len(workflow.Activities), run.MakespanSeconds, run.Cost)
 	ordinals := map[string]int{}
 	for i, a := range workflow.Activities {
 		ordinals[a.ID] = i + 1
 	}
+	skipped := map[string]bool{}
+	for _, task := range latestTaskAttempts(tasks) {
+		if ordinals[task.ActivityID] != 0 && task.Status == domain.TaskSkipped {
+			skipped[task.ActivityID] = true
+		}
+	}
+	fmt.Fprintf(&out, "mode=%s completed=%d seconds=%.4g cost=%.4g", run.Mode, len(workflow.Activities)-len(skipped), run.MakespanSeconds, run.Cost)
+	if len(skipped) > 0 {
+		fmt.Fprintf(&out, " skipped=%d", len(skipped))
+	}
 	for _, handle := range handles {
 		index := ordinals[handle.ActivityID]
-		if index == 0 || handle.RunID != run.ID || handle.Status != domain.HandleCompleted {
+		if index == 0 || skipped[handle.ActivityID] || handle.RunID != run.ID || handle.Status != domain.HandleCompleted {
 			continue
 		}
 		for line := range strings.SplitSeq(handle.Log, "\n") {
@@ -236,4 +257,17 @@ func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion
 		}
 	}
 	return out.String()
+}
+
+func checkHarnessEstimate(ctx context.Context, b HarnessBatch, estimate domain.PredictedMetrics) error {
+	if estimate.Cost < 0 || math.IsNaN(estimate.Cost) || math.IsInf(estimate.Cost, 0) {
+		return fmt.Errorf("invalid native cost estimate")
+	}
+	if b.CostLeft != nil && estimate.Cost > *b.CostLeft {
+		return fmt.Errorf("native plan estimates %.6g cost units, above the remaining %.6g; batch was not submitted", estimate.Cost, *b.CostLeft)
+	}
+	if deadline, ok := ctx.Deadline(); ok && b.Mode == "execute" && estimate.MakespanSeconds > time.Until(deadline).Seconds() {
+		return fmt.Errorf("native plan predicts %.6g seconds, beyond the remaining time; batch was not submitted", estimate.MakespanSeconds)
+	}
+	return nil
 }

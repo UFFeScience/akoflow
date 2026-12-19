@@ -29,6 +29,8 @@ func TestHarnessObservationRestrictsRuntimeFeedback(t *testing.T) {
 		{RunID: "run", ActivityID: "prepare", Status: domain.HandleFailed, Log: "AKOFLOW_METRIC score=3"},
 	}
 	require.Equal(t, "mode=real completed=2 seconds=3 cost=0.03 activity[2].score=0.82 activity[2].f1=0.15", harnessObservation(run, workflow, handles))
+	skipped := domain.TaskExecution{ActivityID: "train", Status: domain.TaskSkipped}
+	require.Equal(t, "mode=real completed=1 seconds=3 cost=0.03 skipped=1", harnessObservation(run, workflow, handles, skipped, skipped))
 	handles[0].Log = strings.Repeat("AKOFLOW_METRIC quality=0.5\n", 5000)
 	require.Less(t, len(harnessObservation(run, workflow, handles)), 1100)
 }

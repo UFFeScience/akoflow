@@ -125,7 +125,7 @@ func TestHarnessFlowIncrementalVersioning(t *testing.T) {
 	r.MaxActivities = 18
 	r.Mode = "simulate"
 	_, err = c.selectTemplates(r)
-	require.ErrorContains(t, err, "simulation")
+	require.NoError(t, err, "native simulation can use runtimes predicted by the selected plan")
 	_, err = state.Expand(harness.Decision{Reason: "repeat", Actions: []harness.Action{{Template: "ajuste"}}})
 	require.ErrorContains(t, err, "only once")
 }

@@ -121,7 +121,7 @@ func routeOperation(node ast.Node) (operation, bool) {
 	}
 	pattern, _ := strconv.Unquote(literal.Value)
 	method, path, ok := strings.Cut(pattern, " ")
-	if !ok || path == "/akoflow-api/telemetry/consent" {
+	if !ok || path == "/akoflow-api/telemetry/consent" || path == "/akoflow-api/harness-providers/{provider}/credentials/" {
 		return operation{}, false
 	}
 	name := ""
@@ -195,6 +195,11 @@ func operationContract(name string) (map[string]any, []string) {
 		if !seen[match[1]] {
 			query = append(query, match[1])
 			seen[match[1]] = true
+		}
+	}
+	if name == "CreateExecution" || name == "CreateExecutionPreflight" {
+		if properties, ok := body["properties"].(map[string]any); ok {
+			delete(properties, "harnessInputs")
 		}
 	}
 	sort.Strings(query)

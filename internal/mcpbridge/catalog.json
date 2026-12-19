@@ -62,6 +62,13 @@
     "description": "cancel execution. POST /akoflow-api/execution-runs/{runId}/cancel/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "cancel_harness",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/cancel/",
+    "handler": "CancelHarness",
+    "description": "cancel harness. POST /akoflow-api/harnesses/{runId}/cancel/. Uses the daemon API and its domain validation."
+  },
+  {
     "name": "cancel_planning_session",
     "method": "POST",
     "path": "/akoflow-api/planning-sessions/{sessionId}/cancel/",
@@ -1085,6 +1092,9 @@
                           "type": "array"
                         },
                         "producerActivityId": {
+                          "type": "string"
+                        },
+                        "runId": {
                           "type": "string"
                         }
                       },
@@ -3755,6 +3765,9 @@
                           "type": "array"
                         },
                         "producerActivityId": {
+                          "type": "string"
+                        },
+                        "runId": {
                           "type": "string"
                         }
                       },
@@ -9613,6 +9626,20 @@
     "description": "get execution status. GET /akoflow-api/execution-runs/{runId}/status/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "get_harness",
+    "method": "GET",
+    "path": "/akoflow-api/harnesses/{runId}/",
+    "handler": "GetHarness",
+    "description": "get harness. GET /akoflow-api/harnesses/{runId}/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "get_harness_catalog",
+    "method": "GET",
+    "path": "/akoflow-api/harness-catalog/{workflowId}/",
+    "handler": "GetHarnessCatalog",
+    "description": "get harness catalog. GET /akoflow-api/harness-catalog/{workflowId}/. Uses the daemon API and its domain validation."
+  },
+  {
     "name": "get_instance",
     "method": "GET",
     "path": "/akoflow-api/instance/",
@@ -10704,6 +10731,27 @@
       "page",
       "pageSize"
     ]
+  },
+  {
+    "name": "list_harness_models",
+    "method": "GET",
+    "path": "/akoflow-api/harness-providers/{provider}/models/",
+    "handler": "ListHarnessModels",
+    "description": "list harness models. GET /akoflow-api/harness-providers/{provider}/models/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "list_harness_providers",
+    "method": "GET",
+    "path": "/akoflow-api/harness-providers/",
+    "handler": "ListHarnessProviders",
+    "description": "list harness providers. GET /akoflow-api/harness-providers/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "list_harnesses",
+    "method": "GET",
+    "path": "/akoflow-api/harnesses/",
+    "handler": "ListHarnesses",
+    "description": "list harnesses. GET /akoflow-api/harnesses/. Uses the daemon API and its domain validation."
   },
   {
     "name": "list_machine_configurations",
@@ -13829,6 +13877,76 @@
           "type": "string"
         },
         "sshUsername": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "start_harness",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/",
+    "handler": "StartHarness",
+    "description": "start harness. POST /akoflow-api/harnesses/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "activities": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "catalogVersion": {
+          "type": "string"
+        },
+        "environmentId": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "maxActivities": {
+          "type": "integer"
+        },
+        "maxEstimatedCost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional cumulative HEFT cost limit in environment cost units, excluding model use."
+        },
+        "maxPerTemplate": {
+          "description": "Maximum instances of any one template across all steps. Defaults to one.",
+          "type": "integer"
+        },
+        "maxSteps": {
+          "type": "integer"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "requiredActivity": {
+          "description": "An optional required output activity. Completion requires this template to have succeeded.",
+          "type": "string"
+        },
+        "timeoutMinutes": {
+          "type": "integer"
+        },
+        "workflowId": {
           "type": "string"
         }
       },

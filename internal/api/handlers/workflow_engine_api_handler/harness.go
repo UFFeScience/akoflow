@@ -1,0 +1,241 @@
+package workflow_engine_api_handler
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/UFFeScience/akoflow/internal/application/harness"
+	"github.com/UFFeScience/akoflow/internal/domain"
+	"github.com/UFFeScience/akoflow/internal/provider/harnessdocker"
+)
+
+func (h *Handler) CloseHarnesses() {
+	if h.harnesses != nil {
+		h.harnesses.Close()
+	}
+}
+
+func (h *Handler) harnessReady(w http.ResponseWriter, r *http.Request) bool {
+	if h.harnesses == nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("harnesses unavailable"))
+		return false
+	}
+	if h.readOnly && r.Method != http.MethodGet {
+		writeError(w, http.StatusForbidden, errors.New("archived instance"))
+		return false
+	}
+	return true
+}
+
+func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	runs, err := h.harnesses.List(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "runs": runs})
+}
+
+func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	run, err := h.harnesses.Load(r.Context(), r.PathValue("runId"))
+	if errors.Is(err, sql.ErrNoRows) {
+		writeError(w, http.StatusNotFound, errors.New("harness not found"))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+func (h *Handler) CancelHarness(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	if err := h.harnesses.Cancel(r.PathValue("runId")); err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	h.GetHarness(w, r)
+}
+
+func (h *Handler) StartHarness(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	var request harness.Request
+	if !decode(w, r, &request) {
+		return
+	}
+	task, err := h.prepareHarness(r.Context(), request)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err)
+		return
+	}
+	run, err := h.harnesses.Start(r.Context(), request, task)
+	if errors.Is(err, harness.ErrClosed) {
+		writeError(w, http.StatusServiceUnavailable, err)
+		return
+	}
+	if errors.Is(err, harness.ErrBusy) {
+		writeError(w, http.StatusTooManyRequests, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, run)
+}
+
+func (h *Handler) prepareHarness(ctx context.Context, r harness.Request) (harness.Task, error) {
+	var t harness.Task
+	if _, err := r.Validate(); err != nil {
+		return t, err
+	}
+	catalog, err := h.harnessCatalog(ctx, r.WorkflowID)
+	if err != nil {
+		return t, err
+	}
+	t.Catalog, err = catalog.selectTemplates(r)
+	if err != nil {
+		return t, err
+	}
+	var complete harnessdocker.Complete
+	if r.Provider != "builtin" {
+		if h.harnessProviders == nil {
+			return t, fmt.Errorf("model providers unavailable")
+		}
+		complete, err = h.harnessProviders.BindModel(ctx, r.Provider, r.Model)
+		if err != nil {
+			return t, err
+		}
+	}
+	t.Inventory = func(ctx context.Context) ([]harness.Capacity, error) { return h.harnessCapacity(ctx, r) }
+	if _, err = t.Inventory(ctx); err != nil {
+		return t, err
+	}
+	t.Open = func(ctx context.Context, id string) (harness.Agent, error) {
+		return harnessdocker.Open(ctx, id, complete)
+	}
+	t.Apply = func(ctx context.Context, run *harness.Run, save func() error) error {
+		return h.applyHarness(ctx, catalog, run, save)
+	}
+	return t, nil
+}
+
+func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request) ([]harness.Capacity, error) {
+	groups := []harness.Capacity{}
+	if r.EnvironmentID == "" {
+		return groups, nil
+	}
+	env, err := h.environments.Find(ctx, r.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	if env == nil {
+		return nil, errors.New("environment not found")
+	}
+	modes := map[string]bool{}
+	for _, runtime := range env.Runtimes {
+		if r.Mode == "compose" || r.Mode == "execute" && runtime.Mode == domain.RuntimeModeExecution || r.Mode == "simulate" && runtime.Mode == domain.RuntimeModeSimulation {
+			modes[runtime.ID] = true
+		}
+	}
+	if len(modes) == 0 {
+		return nil, errors.New("choose an environment compatible with the requested mode")
+	}
+	enabled := map[string]bool{}
+	for _, binding := range env.RuntimeBindings {
+		if binding.Enabled && modes[binding.RuntimeID] {
+			enabled[binding.ResourceID] = true
+		}
+	}
+	for _, res := range env.Resources {
+		if !res.Schedulable || !enabled[res.ID] {
+			continue
+		}
+		cpu := res.CPUCapacity
+		if cpu <= 0 {
+			cpu = float64(res.CPUCores)
+		}
+		item := harness.Capacity{CPU: cpu, MemoryBytes: res.MemoryBytes, PricePerSecond: res.PricePerSecond, Count: 1}
+		found := false
+		for i, g := range groups {
+			if g.CPU == cpu && g.MemoryBytes == item.MemoryBytes && g.PricePerSecond == item.PricePerSecond {
+				groups[i].Count++
+				found = true
+				break
+			}
+		}
+		if !found {
+			groups = append(groups, item)
+		}
+	}
+	if len(groups) == 0 && r.Mode != "compose" {
+		return nil, errors.New("environment has no schedulable resources")
+	}
+	return groups, nil
+}
+
+func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, run *harness.Run, save func() error) error {
+	step := &run.Steps[len(run.Steps)-1]
+	wf := catalog.workflow(run)
+	if run.Request.Mode == "compose" {
+		def, err := h.harnessDefinition(ctx, wf, run.WorkflowID, step.Index)
+		if err != nil {
+			return err
+		}
+		if err = h.workflows.Create(ctx, def); err != nil {
+			return err
+		}
+		step.WorkflowID = def.ID
+		step.VersionID = def.Version.ID
+		step.Observation = fmt.Sprintf("Saved DAG with %d activities. No execution requested.", len(def.Version.Activities))
+		return nil
+	}
+	prior := map[string]string{}
+	for _, s := range run.Steps[:len(run.Steps)-1] {
+		for _, node := range s.Activities {
+			for _, name := range catalog.priorNames(node) {
+				prior[name] = s.ExecutionID
+			}
+		}
+	}
+	batch := HarnessBatch{Workflow: wf, WorkflowID: run.WorkflowID, Step: step.Index, EnvironmentID: run.Request.EnvironmentID, PriorRuns: prior, Mode: run.Request.Mode}
+	if run.Request.MaxEstimatedCost != nil {
+		left := *run.Request.MaxEstimatedCost
+		for _, previous := range run.Steps[:len(run.Steps)-1] {
+			left -= previous.EstimatedCost
+		}
+		batch.CostLeft = &left
+	}
+	record := func(result HarnessBatchResult) {
+		step.WorkflowID, step.PlanID = result.WorkflowID, result.PlanID
+		if step.WorkflowID != "" {
+			run.WorkflowID = result.WorkflowID
+			step.VersionID = fmt.Sprintf("%s-v%d", step.WorkflowID, step.Index)
+		}
+		step.EstimatedCost = result.Estimate.Cost
+		step.EstimatedSeconds = result.Estimate.MakespanSeconds
+	}
+	batch.onPrepared = func(result HarnessBatchResult) error { record(result); return save() }
+	var checkpointErr error
+	result, err := h.ExecuteHarnessBatch(ctx, batch, func(id string) {
+		step.ExecutionID = id
+		checkpointErr = save()
+	})
+	record(result)
+	step.Observation = catalog.flowObservation(*step, result.Observation)
+	return errors.Join(err, checkpointErr)
+}

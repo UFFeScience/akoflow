@@ -99,3 +99,37 @@ func TestWebhookMigrationPreservesGateDeadline(t *testing.T) {
 		t.Fatal("existing release was lost", err)
 	}
 }
+
+func TestHarnessMigrationKeepsPreviousSchema(t *testing.T) {
+	ctx := t.Context()
+	previous, _, ok := strings.Cut(schema.SQL, "\n-- Harness runs\n")
+	if !ok || fmt.Sprintf("%x", sha256.Sum256([]byte(previous))) != beforeHarness {
+		t.Fatal("missing prior schema")
+	}
+	db, err := Open(t.TempDir() + "/before-harness.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(previous); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO schema_metadata(checksum,applied_at) VALUES(?,CURRENT_TIMESTAMP)", beforeHarness); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO environments(id,name) VALUES('local','Existing')"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = Bootstrap(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err = db.QueryRow("SELECT COUNT(*) FROM environments WHERE id='local'").Scan(&count); err != nil || count != 1 {
+		t.Fatal("catalog not preserved", err)
+	}
+	if err = db.QueryRow("SELECT COUNT(*) FROM harness_runs").Scan(&count); err != nil || count != 0 {
+		t.Fatal("expected an empty run journal", err)
+	}
+}

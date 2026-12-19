@@ -112,7 +112,11 @@ func TestHarnessProviderOllamaIntegration(t *testing.T) {
 	if err != nil || !slices.Contains(models, model) {
 		t.Fatalf("missing model %q: %v", model, err)
 	}
-	reply, err := client.Complete(t.Context(), "ollama", model, "Reply only with valid JSON.", "Return a JSON object with key done and boolean value true.")
+	complete, err := client.BindModel(t.Context(), "ollama", model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := complete(t.Context(), "Reply only with valid JSON.", "Return a JSON object with key done and boolean value true.")
 	if err != nil {
 		t.Fatal(err)
 	}

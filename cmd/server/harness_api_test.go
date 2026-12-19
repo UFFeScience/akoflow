@@ -367,6 +367,7 @@ func TestHarnessAPICancel(t *testing.T) {
 	case <-time.After(time.Minute):
 		t.Fatal("no inference request")
 	}
+	api.call(t, "POST", "factory-reset/", nil, 409, nil)
 	api.call(t, "POST", path+"cancel/", nil, 200, nil)
 	run := api.await(t, path, "cancelled")
 	require.Empty(t, run.WorkflowID)

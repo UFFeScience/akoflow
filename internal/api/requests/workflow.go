@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/UFFeScience/akoflow/internal/domain"
 	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
+	"github.com/UFFeScience/akoflow/internal/domain/workflow"
 	"gopkg.in/yaml.v3"
 )
 
@@ -358,15 +358,7 @@ func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID,
 	}, nil
 }
 
-func identifier(value string) string {
-	value = strings.ToLower(strings.TrimSpace(value))
-	return strings.Trim(strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' {
-			return r
-		}
-		return '-'
-	}, value), "-")
-}
+func identifier(value string) string { return workflow.Identifier(value) }
 
 func cpuValue(value string) (float64, error) {
 	if value == "" {

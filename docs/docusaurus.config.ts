@@ -4,7 +4,10 @@ import type * as Preset from "@docusaurus/preset-classic";
 import { publicSiteUrl } from "./src/utils/publicSiteUrl";
 
 import type { BlogPost } from "@docusaurus/plugin-content-blog";
-import { blogSchedulePluginName, isScheduledBlogPost } from "./src/utils/blogSchedule";
+import {
+  blogSchedulePluginName,
+  isScheduledBlogPost,
+} from "./src/utils/blogSchedule";
 
 const buildTime = Date.now();
 
@@ -21,6 +24,13 @@ const config: Config = {
   // Redirect legacy origins before hydration. Build the prefix from path
   // segments: the public proxy rewrites literal base-path strings in HTML.
   headTags: [
+    {
+      tagName: "meta",
+      attributes: {
+        name: "google-site-verification",
+        content: "QpEmcpQE_4X-gQmsrjr3LwLunrGh2oRD0M9sAfsN4Vc",
+      },
+    },
     {
       tagName: "script",
       attributes: {},
@@ -73,7 +83,8 @@ const config: Config = {
           postsPerPage: "ALL",
           async processBlogPosts({ blogPosts }) {
             return blogPosts.map((post) => {
-              if (!isScheduledBlogPost(post.metadata.frontMatter, buildTime)) return post;
+              if (!isScheduledBlogPost(post.metadata.frontMatter, buildTime))
+                return post;
               return {
                 ...post,
                 metadata: {
@@ -117,13 +128,13 @@ const config: Config = {
       name: blogSchedulePluginName,
       allContentLoaded({ allContent, actions }) {
         const blog = allContent["docusaurus-plugin-content-blog"]?.default as
-          | { blogPosts: BlogPost[] }
-          | undefined;
+          { blogPosts: BlogPost[] } | undefined;
         actions.setGlobalData(
           (blog?.blogPosts ?? [])
-            .filter(({ metadata }) =>
-              !metadata.frontMatter.draft &&
-              isScheduledBlogPost(metadata.frontMatter, buildTime),
+            .filter(
+              ({ metadata }) =>
+                !metadata.frontMatter.draft &&
+                isScheduledBlogPost(metadata.frontMatter, buildTime),
             )
             .map(({ metadata }) => metadata),
         );

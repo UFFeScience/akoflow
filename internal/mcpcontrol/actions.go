@@ -28,6 +28,7 @@ func (m *Manager) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if previous != m.enabled {
+		m.resetChatLocked()
 		for _, entry := range m.clients {
 			entry.cancel()
 			if m.enabled {

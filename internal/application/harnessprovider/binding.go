@@ -7,33 +7,48 @@ import (
 	"slices"
 )
 
-var ErrConnectionChanged = errors.New("model connection changed or was disconnected. Review the provider and start a new harness")
+var ErrConnectionChanged = errors.New("model connection changed or was disconnected. Review the provider and try again")
 
-// BindModel checks the live catalog once. The returned function remembers
-// only a fingerprint of the reviewed connection, never its API key.
 func (c *Client) BindModel(ctx context.Context, provider, model string) (func(context.Context, string, string) (string, error), error) {
+	decide, _, _, err := c.BindConversation(ctx, provider, model)
+	return decide, err
+}
+
+// Decision produces one structured model response.
+type Decision = func(context.Context, string, string) (string, error)
+
+// Stream delivers assistant text until completion, cancellation or a callback error.
+type Stream = func(context.Context, string, string, func(string) error) error
+
+// BindConversation checks the catalog once and pins both tool decisions and
+// streamed answers to the same connection. Only its fingerprint is retained.
+func (c *Client) BindConversation(ctx context.Context, provider, model string) (Decision, Stream, func() error, error) {
 	if !validValue(model, 256) {
-		return nil, errors.New("a chat model identifier is required")
+		return nil, nil, nil, errors.New("a chat model identifier is required")
 	}
 	if cli, ok := localAgentByID(provider); ok {
 		return cli.bind(ctx, model)
 	}
 	conn, err := c.load(provider)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	ids, err := c.models(ctx, conn)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if !slices.Contains(ids, model) {
-		return nil, errors.New("select a compatible model available on the connected account")
+		return nil, nil, nil, errors.New("select a compatible model available on the connected account")
 	}
 	expected := conn.fingerprint()
-	if _, err = c.boundConnection(provider, expected); err != nil {
-		return nil, err
+	check := func() error {
+		_, err := c.boundConnection(provider, expected)
+		return err
 	}
-	return func(ctx context.Context, system, prompt string) (string, error) {
+	if err := check(); err != nil {
+		return nil, nil, nil, err
+	}
+	decide := func(ctx context.Context, system, prompt string) (string, error) {
 		current, err := c.boundConnection(provider, expected)
 		if err != nil {
 			return "", err
@@ -43,11 +58,20 @@ func (c *Client) BindModel(ctx context.Context, provider, model string) (func(co
 			return "", err
 		}
 		// Discard a decision if the connection changed during inference.
-		if _, err = c.boundConnection(provider, expected); err != nil {
+		if err = check(); err != nil {
 			return "", err
 		}
 		return result, nil
-	}, nil
+	}
+	stream := func(ctx context.Context, system, prompt string, emit func(string) error) error {
+		current, err := c.boundConnection(provider, expected)
+		if err != nil {
+			return err
+		}
+		output := textStream{key: current.key, emit: emit, check: check}
+		return c.stream(ctx, current, model, system, prompt, &output)
+	}
+	return decide, stream, check, nil
 }
 
 func (conn connection) fingerprint() [sha256.Size]byte {

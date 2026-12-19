@@ -67,6 +67,8 @@ func fakeCLI(name string) {
 		fmt.Print(strings.Repeat("x", 2<<20))
 	case strings.HasSuffix(prompt, "\nempty"):
 		return
+	case slices.Contains(os.Args, "--json") || slices.Contains(os.Args, "stream-json"):
+		fakeChatCLI(name, prompt)
 	default:
 		dir, _ := os.Getwd()
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {

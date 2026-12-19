@@ -28,6 +28,10 @@ func (s State) blockedDecision(d Decision, lastAttempt bool) (string, error) {
 
 func (s *State) observe(step Step) {
 	h := History{Activities: step.Activities, Observation: step.Observation, Failed: step.Status == "failed"}.forModel()
+	if s.Mode == "compose" && s.IsolatedActivities && !h.Failed {
+		// Reuse the model's design rationale, never the command text or manual edits.
+		h.Assessment = step.Reason
+	}
 	s.StepsLeft--
 	for _, node := range step.Activities {
 		if step.Flow == nil {

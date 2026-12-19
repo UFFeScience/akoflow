@@ -15,6 +15,8 @@ import (
 
 var activityName = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
+var errNameCollision = errors.New("choose new unique activity names with room for repeat suffixes")
+
 var errExternalInput = errors.New("The proposed download requires network access. Provide the source data in an allowed image or include a small input in the context, then retry.")
 
 // Catch common impossible downloads before queuing them. Isolation itself
@@ -141,7 +143,7 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 				id = fmt.Sprintf("%s-%d", a.Name, i)
 			}
 			if used[id] || failed[id] || s.flowNames[id] || !activityName.MatchString(id) {
-				return nil, fmt.Errorf("choose new unique activity names with room for repeat suffixes")
+				return nil, errNameCollision
 			}
 			used[id] = true
 			nodes = append(nodes, Activity{Name: id, Template: a.Name, Image: a.Image, Command: a.Command, DependsOn: parents, Tool: a.Tool})

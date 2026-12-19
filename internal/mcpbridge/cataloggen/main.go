@@ -82,7 +82,8 @@ func indexFile(path string, entry fs.DirEntry, err error) error {
 	if err != nil {
 		return err
 	}
-	if filepath.Base(filepath.Dir(path)) == "httpserver" || (filepath.Base(filepath.Dir(path)) == "hubpublish" && filepath.Base(path) == "http.go") {
+	dirName := filepath.Base(filepath.Dir(path))
+	if dirName == "httpserver" || dirName == "hubpublish" {
 		routers = append(routers, file)
 	}
 	base, _ := filepath.Abs("../..")
@@ -98,7 +99,7 @@ func indexFile(path string, entry fs.DirEntry, err error) error {
 			}
 		}
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Body != nil && (strings.Contains(path, "workflow_engine_api_handler") || strings.HasSuffix(path, "httpserver.go") || (strings.Contains(path, "/hubpublish/") && strings.HasPrefix(fn.Name.Name, "serve"))) {
+		if ok && fn.Body != nil && (dirName == "workflow_engine_api_handler" || filepath.Base(path) == "httpserver.go" || (dirName == "hubpublish" && strings.HasPrefix(fn.Name.Name, "serve"))) {
 			handlers[fn.Name.Name] = definition{nil, file, pkg}
 			funcs[fn.Name.Name] = fn
 		}
@@ -112,17 +113,26 @@ func routeOperation(node ast.Node) (operation, bool) {
 		return operation{}, false
 	}
 	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != "HandleFunc" {
+	if !ok || (selector.Sel.Name != "HandleFunc" && selector.Sel.Name != "Handle") {
 		return operation{}, false
 	}
 	literal, ok := call.Args[0].(*ast.BasicLit)
+	if !ok || literal.Kind != token.STRING {
+		panic(fmt.Sprintf("%s: use a literal method and path to register an MCP route", fset.Position(call.Pos())))
+	}
+	pattern, err := strconv.Unquote(literal.Value)
+	must(err)
+	method, path, ok := strings.Cut(pattern, " ")
 	if !ok {
+		method, path = "", pattern
+	}
+	// ServeMux end-of-path markers are routing syntax, not API arguments.
+	path = strings.TrimSuffix(path, "{$}")
+	if privateRoute(path) {
 		return operation{}, false
 	}
-	pattern, _ := strconv.Unquote(literal.Value)
-	method, path, ok := strings.Cut(pattern, " ")
-	if !ok || path == "/akoflow-api/telemetry/consent" || path == "/akoflow-api/harness-providers/{provider}/credentials/" || path == "/akoflow-api/harness-providers/default/{$}" {
-		return operation{}, false
+	if method == "" {
+		panic("missing HTTP method for MCP route: " + path)
 	}
 	name := ""
 	ast.Inspect(call.Args[1], func(n ast.Node) bool {
@@ -139,8 +149,6 @@ func routeOperation(node ast.Node) (operation, bool) {
 	if name == "" {
 		panic("unrecognized route: " + pattern)
 	}
-	// ServeMux end-of-path markers are routing syntax, not API arguments.
-	path = strings.TrimSuffix(path, "{$}")
 	tool := snake(name)
 	if strings.HasPrefix(path, "/akoflow-api/hub/") {
 		tool = hubToolName(name)
@@ -164,6 +172,17 @@ func routeOperation(node ast.Node) (operation, bool) {
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
 
+// Installation consent, provider secrets, default model selection and the MCP
+// control plane (including chat itself) must never become model-callable tools.
+func privateRoute(path string) bool {
+	switch strings.TrimSuffix(path, "/") {
+	case "/akoflow-api/telemetry/consent", "/akoflow-api/harness-providers/{provider}/credentials",
+		"/akoflow-api/harness-providers/default", "/akoflow-api/mcp":
+		return true
+	}
+	return strings.HasPrefix(path, "/akoflow-api/mcp/")
+}
+
 func operationContract(name string) (map[string]any, []string) {
 	fn := funcs[name]
 	if fn == nil {
@@ -179,7 +198,7 @@ func operationContract(name string) (map[string]any, []string) {
 		decode := false
 		switch fun := call.Fun.(type) {
 		case *ast.Ident:
-			decode = fun.Name == "decode" || fun.Name == "decodeRequest"
+			decode = fun.Name == "decode" || fun.Name == "decodeRequest" || fun.Name == "decodeBoundedRequest"
 		case *ast.SelectorExpr:
 			decode = fun.Sel.Name == "Decode"
 		}
@@ -201,24 +220,64 @@ func operationContract(name string) (map[string]any, []string) {
 		}
 		return true
 	})
-	var buf bytes.Buffer
-	must(format.Node(&buf, fset, fn.Body))
-	pattern := regexp.MustCompile(`(?:Query\(\)|query|values)\.(?:Get|Has)\("([^"]+)"\)`)
-	query := []string{}
-	seen := map[string]bool{}
-	for _, match := range pattern.FindAllStringSubmatch(buf.String(), -1) {
-		if !seen[match[1]] {
-			query = append(query, match[1])
-			seen[match[1]] = true
-		}
-	}
 	if name == "CreateExecution" || name == "CreateExecutionPreflight" {
 		if properties, ok := body["properties"].(map[string]any); ok {
 			delete(properties, "harnessInputs")
 		}
 	}
+	return body, queryParameters(name)
+}
+
+var queryPattern = regexp.MustCompile(`(?:r\.URL\.Query\(\)|query|values)\.(?:Get|Has)\("([^"]+)"\)`)
+
+// Follow local request parsers and view helpers. Do not inherit filters from
+// another exported handler whose view may have been fixed by a route alias.
+func queryParameters(name string) []string {
+	var buf bytes.Buffer
+	visited := map[string]bool{}
+	var collect func(string)
+	collect = func(current string) {
+		fn := funcs[current]
+		if visited[current] || fn == nil || handlers[current].pkg != handlers[name].pkg {
+			return
+		}
+		visited[current] = true
+		must(format.Node(&buf, fset, fn.Body))
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			var helper string
+			switch f := call.Fun.(type) {
+			case *ast.Ident:
+				helper = f.Name
+			case *ast.SelectorExpr:
+				if id, ok := f.X.(*ast.Ident); ok && (id.Name == "h" || id.Name == "m") {
+					helper = f.Sel.Name
+				}
+			}
+			if helper != "" && !ast.IsExported(helper) {
+				for _, arg := range call.Args {
+					if id, ok := arg.(*ast.Ident); ok && id.Name == "r" {
+						collect(helper)
+					}
+				}
+			}
+			return true
+		})
+	}
+	collect(name)
+	var query []string
+	seen := map[string]bool{}
+	for _, match := range queryPattern.FindAllStringSubmatch(buf.String(), -1) {
+		if !seen[match[1]] {
+			query = append(query, match[1])
+			seen[match[1]] = true
+		}
+	}
 	sort.Strings(query)
-	return body, query
+	return query
 }
 
 func localVariables(body *ast.BlockStmt) map[string]ast.Expr {

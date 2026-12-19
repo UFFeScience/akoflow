@@ -94,25 +94,39 @@ func (cli localAgent) detect(ctx context.Context) (executable, error) {
 	return file, nil
 }
 
-func (cli localAgent) bind(ctx context.Context, model string) (func(context.Context, string, string) (string, error), error) {
+func (cli localAgent) bind(ctx context.Context, model string) (Decision, Stream, func() error, error) {
 	file, err := cli.detect(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	if model != "default" && !slices.Contains(cli.availableModels(file), model) {
-		return nil, fmt.Errorf("select an available model for %s", cli.name)
+		return nil, nil, nil, fmt.Errorf("select an available model for %s", cli.name)
 	}
-	return func(ctx context.Context, system, prompt string) (string, error) {
+	check := func() error {
 		if !file.matches(cli) {
-			return "", ErrConnectionChanged
+			return ErrConnectionChanged
+		}
+		return nil
+	}
+	decide := func(ctx context.Context, system, prompt string) (string, error) {
+		if err := check(); err != nil {
+			return "", err
 		}
 		reply, err := cli.complete(ctx, file.path, model, system, prompt)
 		if err != nil {
 			return "", err
 		}
-		if !file.matches(cli) {
-			return "", ErrConnectionChanged
+		if err := check(); err != nil {
+			return "", err
 		}
 		return reply, nil
-	}, nil
+	}
+	stream := func(ctx context.Context, system, prompt string, emit func(string) error) error {
+		if err := check(); err != nil {
+			return err
+		}
+		output := textStream{emit: emit, check: check}
+		return cli.stream(ctx, file.path, model, system, prompt, &output)
+	}
+	return decide, stream, check, nil
 }

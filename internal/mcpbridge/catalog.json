@@ -66,8 +66,31 @@
     "handler": "AuditFacets",
     "description": "audit facets. GET /akoflow-api/audit-events/facets/. Uses the daemon API and its domain validation.",
     "query": [
+      "activityId",
+      "actorId",
+      "before",
+      "category",
+      "connectionId",
+      "correlationId",
+      "environmentId",
+      "eventType",
+      "excludeCategory",
+      "executionId",
       "field",
-      "search"
+      "from",
+      "limit",
+      "method",
+      "operationId",
+      "outcome",
+      "requestId",
+      "resourceId",
+      "route",
+      "runtimeId",
+      "search",
+      "sessionId",
+      "status",
+      "to",
+      "transport"
     ]
   },
   {
@@ -75,7 +98,32 @@
     "method": "GET",
     "path": "/akoflow-api/audit-events/summary/",
     "handler": "AuditSummary",
-    "description": "audit summary. GET /akoflow-api/audit-events/summary/. Uses the daemon API and its domain validation."
+    "description": "audit summary. GET /akoflow-api/audit-events/summary/. Uses the daemon API and its domain validation.",
+    "query": [
+      "activityId",
+      "actorId",
+      "before",
+      "category",
+      "connectionId",
+      "correlationId",
+      "environmentId",
+      "eventType",
+      "excludeCategory",
+      "executionId",
+      "from",
+      "limit",
+      "method",
+      "operationId",
+      "outcome",
+      "requestId",
+      "resourceId",
+      "route",
+      "runtimeId",
+      "sessionId",
+      "status",
+      "to",
+      "transport"
+    ]
   },
   {
     "name": "browse_storage",
@@ -9509,6 +9557,7 @@
     "handler": "DockerHubTags",
     "description": "docker hub tags. GET /akoflow-api/docker-hub/tags/. Uses the daemon API and its domain validation.",
     "query": [
+      "page",
       "q",
       "repository"
     ]
@@ -9748,6 +9797,9 @@
     "handler": "GetExecution",
     "description": "get execution. GET /akoflow-api/execution-runs/{runId}/. Uses the daemon API and its domain validation.",
     "query": [
+      "activityId",
+      "page",
+      "pageSize",
       "view"
     ]
   },
@@ -10037,7 +10089,53 @@
     "method": "POST",
     "path": "/akoflow-api/hub/workflow/activity-estimates/",
     "handler": "serveActivityEstimates",
-    "description": "hub get activity estimates. POST /akoflow-api/hub/workflow/activity-estimates/. Uses the daemon API and its domain validation."
+    "description": "hub get activity estimates. POST /akoflow-api/hub/workflow/activity-estimates/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "activities": {
+          "additionalProperties": {
+            "properties": {
+              "allocatedCpu": {
+                "type": "number"
+              },
+              "allocatedMemory": {
+                "type": "number"
+              },
+              "architecture": {
+                "type": "string"
+              },
+              "cpuCores": {
+                "type": "number"
+              },
+              "cpuModel": {
+                "type": "string"
+              },
+              "imageDigest": {
+                "type": "string"
+              },
+              "inputBytes": {
+                "type": "integer"
+              },
+              "memoryBytes": {
+                "type": "number"
+              },
+              "platform": {
+                "type": "string"
+              },
+              "runtime": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "uri": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
   },
   {
     "name": "hub_get_contribution_destination",
@@ -10073,7 +10171,42 @@
     "method": "POST",
     "path": "/akoflow-api/hub/workflows/import/",
     "handler": "serveImportWorkflow",
-    "description": "hub import workflow. POST /akoflow-api/hub/workflows/import/. Uses the daemon API and its domain validation."
+    "description": "hub import workflow. POST /akoflow-api/hub/workflows/import/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "expectedHash": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "properties": {
+                "experimentId": {
+                  "type": "string"
+                },
+                "runId": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uri": {
+          "type": "string"
+        },
+        "yaml": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
   },
   {
     "name": "hub_list_publications",
@@ -10814,7 +10947,32 @@
     "method": "GET",
     "path": "/akoflow-api/audit-events/",
     "handler": "ListAuditEvents",
-    "description": "list audit events. GET /akoflow-api/audit-events/. Uses the daemon API and its domain validation."
+    "description": "list audit events. GET /akoflow-api/audit-events/. Uses the daemon API and its domain validation.",
+    "query": [
+      "activityId",
+      "actorId",
+      "before",
+      "category",
+      "connectionId",
+      "correlationId",
+      "environmentId",
+      "eventType",
+      "excludeCategory",
+      "executionId",
+      "from",
+      "limit",
+      "method",
+      "operationId",
+      "outcome",
+      "requestId",
+      "resourceId",
+      "route",
+      "runtimeId",
+      "sessionId",
+      "status",
+      "to",
+      "transport"
+    ]
   },
   {
     "name": "list_build_runs",
@@ -10851,7 +11009,14 @@
     "handler": "ListCloudOperations",
     "description": "list cloud operations. GET /akoflow-api/cloud-operations/. Uses the daemon API and its domain validation.",
     "query": [
-      "page"
+      "capacityTargetId",
+      "environmentId",
+      "executionRunId",
+      "instanceId",
+      "limit",
+      "page",
+      "pageSize",
+      "status"
     ]
   },
   {
@@ -10888,6 +11053,8 @@
     "handler": "ListEnvironments",
     "description": "list environments. GET /akoflow-api/environments/. Uses the daemon API and its domain validation.",
     "query": [
+      "executionScopeId",
+      "versionId",
       "view"
     ]
   },
@@ -14047,6 +14214,7 @@
     "handler": "SearchDockerHub",
     "description": "search docker hub. GET /akoflow-api/docker-hub/search/. Uses the daemon API and its domain validation.",
     "query": [
+      "page",
       "q"
     ]
   },

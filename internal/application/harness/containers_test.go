@@ -150,3 +150,34 @@ func TestReviewedCommandReplacesOnlyItsPendingActivity(t *testing.T) {
 	_, err = applyEdits([]Activity{{Name: "x"}, {Name: "y"}}, []CommandEdit{{Name: "x", Command: "a"}, {Name: "x", Command: "b"}})
 	require.ErrorIs(t, err, ErrInvalidEdits)
 }
+
+func TestRepeatedComposeBatchRequiresAnExplicitPlanAssessment(t *testing.T) {
+	for _, complete := range []bool{false, true} {
+		t.Run(map[bool]string{true: "confirmed", false: "missing"}[complete], func(t *testing.T) {
+			state := State{IsolatedActivities: true, Mode: "compose", Containers: []string{"alpine"}, StepsLeft: 4, ActivitiesLeft: 4,
+				History: []History{{Activities: []Activity{{Name: "write", Image: "alpine", Template: "write"}}}},
+			}
+			a := &scripted{}
+			a.output = func(s State) (Decision, error) {
+				if s.CheckOnly {
+					return Decision{Reason: "Inspected the planned outputs", Done: complete}, nil
+				}
+				name := "write"
+				if a.calls > 2 {
+					name = "verify"
+				}
+				return Decision{Reason: "Continue", Actions: []Action{{Name: name, Image: "alpine", Command: "true"}}, Done: true}, nil
+			}
+			step, done, err := state.choose(a, &Run{}, nil)
+			require.NoError(t, err)
+			require.True(t, done)
+			if complete {
+				require.Empty(t, step.Activities)
+				require.Equal(t, 2, a.calls)
+			} else {
+				require.Len(t, step.Activities, 1)
+				require.Equal(t, "verify", step.Activities[0].Name)
+			}
+		})
+	}
+}

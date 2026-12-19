@@ -81,12 +81,12 @@ type message struct {
 	Content string `json:"content"`
 }
 
-func (c *Client) complete(ctx context.Context, conn connection, model, system, prompt string) (string, error) {
+func (conn connection) chatRequest(model, system, prompt string, stream bool) (string, []byte, error) {
 	path := "/chat/completions"
 	payload := map[string]any{
 		"model":      model,
 		"messages":   []message{{"system", system}, {"user", prompt}},
-		"stream":     false,
+		"stream":     stream,
 		"max_tokens": 4096,
 	}
 	switch conn.ID {
@@ -94,12 +94,22 @@ func (c *Client) complete(ctx context.Context, conn connection, model, system, p
 		path = "/openai/v1/chat/completions"
 	case Ollama:
 		path = "/v1/chat/completions"
-		payload["response_format"] = ollamaFormat(prompt)
+		if !stream {
+			payload["response_format"] = ollamaFormat(prompt)
+		}
 		payload["temperature"] = 0
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", errors.New("cannot encode the Harness prompt")
+		return "", nil, errors.New("cannot encode the Harness prompt")
+	}
+	return path, body, nil
+}
+
+func (c *Client) complete(ctx context.Context, conn connection, model, system, prompt string) (string, error) {
+	path, body, err := conn.chatRequest(model, system, prompt, false)
+	if err != nil {
+		return "", err
 	}
 	var reply struct {
 		Choices []struct {
@@ -129,15 +139,29 @@ func (conn connection) exposesKey(value string) bool {
 }
 
 func (c *Client) request(ctx context.Context, conn connection, path string, body []byte, out any) error {
+	reader, err := c.open(ctx, conn, path, body, "application/json")
+	if err != nil {
+		return err
+	}
+	defer reader.Close()
+	const maxResponse = 8 << 20
+	data, err := io.ReadAll(io.LimitReader(reader, maxResponse+1))
+	if err != nil || len(data) > maxResponse || json.Unmarshal(data, out) != nil {
+		return fmt.Errorf("%s returned an invalid or oversized response", conn.Name)
+	}
+	return nil
+}
+
+func (c *Client) open(ctx context.Context, conn connection, path string, body []byte, accept string) (io.ReadCloser, error) {
 	method := http.MethodGet
 	if body != nil {
 		method = http.MethodPost
 	}
 	req, err := http.NewRequestWithContext(ctx, method, conn.BaseURL+path, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("invalid model provider request")
+		return nil, errors.New("invalid model provider request")
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if conn.key != "" {
 		req.Header.Set("Authorization", "Bearer "+conn.key)
 	}
@@ -147,25 +171,20 @@ func (c *Client) request(ctx context.Context, conn connection, path string, body
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return fmt.Errorf("cannot reach %s from the AkôFlow daemon", conn.Name)
+		return nil, fmt.Errorf("cannot reach %s from the AkôFlow daemon", conn.Name)
 	}
-	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		defer resp.Body.Close()
 		// A repetitive completion is an invalid decision. Let the coordinator
 		// request a corrected one within its existing three-attempt budget.
 		if conn.ID == Ollama && method == http.MethodPost && resp.StatusCode == http.StatusInternalServerError && ollamaRepeatedTokens(resp.Body) {
-			return harness.ErrFormat
+			return nil, harness.ErrFormat
 		}
-		return providerError(conn.Name, resp.StatusCode)
+		return nil, providerError(conn.Name, resp.StatusCode)
 	}
-	const maxResponse = 8 << 20
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
-	if err != nil || len(data) > maxResponse || json.Unmarshal(data, out) != nil {
-		return fmt.Errorf("%s returned an invalid or oversized response", conn.Name)
-	}
-	return nil
+	return resp.Body, nil
 }
 
 func providerError(name string, status int) error {

@@ -241,10 +241,20 @@ func (s State) choose(agent Agent, run *Run, compile CompileFlow) (Step, bool, e
 		return Step{}, false, err
 	}
 	s.RequiredPath = path
+	reviewDraft := false
 	for attempt := range 3 {
-		d, err := agent.Decide(s)
+		request := s
+		request.CheckOnly = s.CheckOnly || reviewDraft
+		d, err := agent.Decide(request)
 		if err != nil && !errors.Is(err, ErrFormat) {
 			return Step{}, false, err
+		}
+		if reviewDraft {
+			reviewDraft = false
+			if err != nil || !d.Done || len(d.Actions) > 0 || len(d.Flow) > 0 || d.BlockedReason != "" {
+				s.Correction = "Only add the missing part of the plan. Use new names and depend on existing activities."
+				continue
+			}
 		}
 		var nodes []Activity
 		var flow *FlowPlan
@@ -281,6 +291,9 @@ func (s State) choose(agent Agent, run *Run, compile CompileFlow) (Step, bool, e
 				Capacity: s.Capacity, SecondsLeft: s.SecondsLeft,
 			}, d.Done, nil
 		}
+		// In compose mode a model may repeat a batch that the reviewer already saved.
+		// Spend one retry assessing the plan only. A name collision never proves completion.
+		reviewDraft = attempt == 0 && errors.Is(err, errNameCollision) && s.Mode == "compose" && len(s.History) > 0 && s.Feedback == "" && !s.GoalLoop
 		s.Correction = err.Error()
 	}
 	return Step{}, false, fmt.Errorf("%w: %s", errInvalidDecision, s.Correction)

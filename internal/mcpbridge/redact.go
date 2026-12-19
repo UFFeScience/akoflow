@@ -1,6 +1,7 @@
 package mcpbridge
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"sync"
@@ -13,7 +14,7 @@ type redactor struct {
 
 var privatePEM = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)
 var bearerPattern = regexp.MustCompile(`(?i)Bearer[ \t]+[A-Za-z0-9._~+/=-]+`)
-var assignmentPattern = regexp.MustCompile(`(?i)((?:password|private[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|authorization|secret[_-]?access[_-]?key)["']?[ \t]*[:=][ \t]*["']?)[^"'\s,}]+`)
+var assignmentPattern = regexp.MustCompile(`(?i)((?:api[_-]?(?:key|token)|password|private[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|authorization|secret[_-]?access[_-]?key)["']?[ \t]*[:=][ \t]*["']?)[^"'\s,}]+`)
 
 func newRedactor(secrets ...string) *redactor {
 	r := &redactor{secrets: map[string]bool{}}
@@ -126,4 +127,15 @@ func (r *redactor) text(value string) string {
 	value = privatePEM.ReplaceAllString(value, "[REDACTED PRIVATE KEY]")
 	value = bearerPattern.ReplaceAllString(value, "Bearer [REDACTED]")
 	return assignmentPattern.ReplaceAllString(value, "${1}[REDACTED]")
+}
+
+// RedactJSON applies the MCP response rules to private client records too.
+func RedactJSON(data []byte, token string) ([]byte, error) {
+	var value any
+	if err := decodeNumberJSON(data, &value); err != nil {
+		return nil, err
+	}
+	r := newRedactor(token)
+	r.remember(value)
+	return json.Marshal(r.clean(value))
 }

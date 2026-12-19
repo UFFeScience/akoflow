@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,6 +27,10 @@ func codexFeatures() []string {
 }
 
 func (cli localAgent) arguments(model string) []string {
+	return cli.outputArguments(model, false)
+}
+
+func (cli localAgent) outputArguments(model string, stream bool) []string {
 	if cli.id == Codex {
 		args := []string{
 			"exec", "--sandbox", "read-only", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral",
@@ -33,6 +38,9 @@ func (cli localAgent) arguments(model string) []string {
 			"-c", "skills.include_instructions=false", "-c", "skills.bundled.enabled=false",
 		}
 		args = append(args, codexFeatures()...)
+		if stream {
+			args = append(args, "--json")
+		}
 		if model != "default" {
 			args = append(args, "--model", model)
 		}
@@ -41,7 +49,12 @@ func (cli localAgent) arguments(model string) []string {
 	args := []string{
 		"--print", "--safe-mode", "--restricted", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
 		"--setting-sources", "", "--settings", `{"disableAllHooks":true}`, "--permission-mode", "dontAsk",
-		"--no-session-persistence", "--output-format", "text",
+		"--no-session-persistence",
+	}
+	if stream {
+		args = append(args, "--output-format", "stream-json", "--verbose", "--include-partial-messages")
+	} else {
+		args = append(args, "--output-format", "text")
 	}
 	if model != "default" {
 		args = append(args, "--model", model)
@@ -79,16 +92,24 @@ func (out *limitedOutput) Write(data []byte) (int, error) {
 	return out.buf.Write(data)
 }
 
-// Run directly in a disposable, empty directory. Preserve local account
-// discovery but never inherit daemon tokens, API keys, shell hooks or settings.
 func runCLI(ctx context.Context, path string, args []string, input string) (string, error) {
-	dir, err := os.MkdirTemp("", "akoflow-decision-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	out := &limitedOutput{cancel: cancel}
+	if err := executeCLI(ctx, path, args, input, out); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out.buf.String()), nil
+}
+
+// Run directly in a disposable, empty directory. Preserve local account
+// discovery but never inherit daemon tokens, API keys, shell hooks or settings.
+func executeCLI(ctx context.Context, path string, args []string, input string, out io.Writer) error {
+	dir, err := os.MkdirTemp("", "akoflow-decision-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + dir}
@@ -101,12 +122,8 @@ func runCLI(ctx context.Context, path string, args []string, input string) (stri
 			}
 		}
 	}
-	out := &limitedOutput{cancel: cancel}
 	cmd.Stdout = out
 	cmd.Stdin = strings.NewReader(input)
 	cmd.WaitDelay = 2 * time.Second
-	if err = cmd.Run(); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(out.buf.String()), nil
+	return cmd.Run()
 }

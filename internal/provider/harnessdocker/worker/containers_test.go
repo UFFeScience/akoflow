@@ -205,3 +205,16 @@ func TestIsolatedPromptDeclaresExecutionScope(t *testing.T) {
 		require.Equal(t, feedback == "", strings.Contains(rules, missingInputInstruction))
 	}
 }
+
+func TestPlanReviewUsesActivityNamesAndOmitsCommands(t *testing.T) {
+	var s snapshot
+	require.NoError(t, json.Unmarshal([]byte(`{"mode":"compose","checkOnly":true,"containers":["alpine"],"history":[{"activities":[{"name":"write","command":"hidden","outputFiles":["result.txt"]}]}]}`), &s))
+	req := modelRequest(s, nil)
+	require.Equal(t, checkPlanInstruction, req["system"])
+	data, err := json.Marshal(req["prompt"])
+	require.NoError(t, err)
+	require.Contains(t, string(data), "result.txt")
+	require.NotContains(t, string(data), "hidden")
+	s.Mode = "execute"
+	require.Equal(t, checkInstruction, modelRequest(s, nil)["system"])
+}

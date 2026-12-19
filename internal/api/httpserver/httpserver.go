@@ -260,7 +260,7 @@ func ServeSecure(ctx context.Context, address string, workflowEngine *workflow_e
 
 	settings := config.Load()
 	auditStore = telemetryAuditStore(cleanupCtx, auditStore, routes, security)
-	handler, closeMCP, err := managedMCPRoutes(handler, address, security, settings, auditStore)
+	handler, closeMCP, err := managedMCPRoutes(handler, address, security, settings, auditStore, workflowEngine)
 	if err != nil {
 		return err
 	}

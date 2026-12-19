@@ -132,3 +132,19 @@ func writeHarnessProviderError(w http.ResponseWriter, err error) {
 	}
 	writeError(w, status, err)
 }
+
+// ChatProviders shares the live Harness accounts without enabling them on archives.
+func (h *Handler) ChatProviders() *harnessprovider.Client {
+	if h.readOnly {
+		return nil
+	}
+	return h.harnessProviders
+}
+
+func (h *Handler) CurrentChatInstance(ctx context.Context, id string) bool {
+	if h.readOnly || h.instance == nil {
+		return false
+	}
+	current, err := h.instance.Find(ctx)
+	return err == nil && current != nil && current.ID == id
+}

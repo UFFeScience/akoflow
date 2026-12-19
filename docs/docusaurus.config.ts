@@ -29,6 +29,8 @@ const config: Config = {
     },
   ],
 
+  clientModules: [require.resolve("./src/analytics")],
+
   organizationName: "UFFeScience",
   projectName: "akoflow",
 

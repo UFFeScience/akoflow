@@ -1,11 +1,6 @@
 package workflow_engine_api_handler
 
 import (
-	"fmt"
-	"regexp"
-	"strconv"
-	"strings"
-
 	"github.com/UFFeScience/akoflow/internal/api/requests"
 	"github.com/UFFeScience/akoflow/internal/application/harness"
 )
@@ -83,35 +78,14 @@ func (c harnessCatalog) priorNames(node harness.Activity) []string {
 	return []string{node.Name}
 }
 
-var flowMetricOrdinal = regexp.MustCompile("activity\\[([0-9]+)\\]")
-
-// The compiler emits all physical Flow nodes first. Restore logical ordinals
-// for clients that use the order of decisions to attribute numeric feedback.
-func (c harnessCatalog) flowObservation(step harness.Step, text string) string {
-	if c.flow == nil || !strings.Contains(text, "activity[") {
-		return text
-	}
-	var sequence []int
+// Group physical occurrences before allocating the feedback budget so one
+// expanded Flow competes for space as a single activity in the decision.
+func (c harnessCatalog) metricOrdinals(step harness.Step) map[string]int {
+	ordinals := map[string]int{}
 	for i, node := range step.Activities {
-		if node.Template == c.flow.name {
-			for range c.flow.names {
-				sequence = append(sequence, i+1)
-			}
+		for _, name := range c.priorNames(node) {
+			ordinals[name] = i + 1
 		}
 	}
-	if len(sequence) == 0 {
-		return text
-	}
-	for i, node := range step.Activities {
-		if node.Template != c.flow.name {
-			sequence = append(sequence, i+1)
-		}
-	}
-	return flowMetricOrdinal.ReplaceAllStringFunc(text, func(match string) string {
-		i, err := strconv.Atoi(match[len("activity[") : len(match)-1])
-		if err != nil || i < 1 || i > len(sequence) {
-			return match
-		}
-		return fmt.Sprintf("activity[%d]", sequence[i-1])
-	})
+	return ordinals
 }

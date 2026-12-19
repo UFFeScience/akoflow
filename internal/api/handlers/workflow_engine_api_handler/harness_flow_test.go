@@ -169,8 +169,17 @@ func TestHarnessFlowRepeatCannotSelectUnapprovedBlock(t *testing.T) {
 
 func TestHarnessFlowMetricOrdinals(t *testing.T) {
 	c := harnessCatalog{flow: &harnessFlow{name: "block", names: []string{"run-001", "run-002"}}}
-	step := harness.Step{Activities: []harness.Activity{{Template: "first"}, {Template: "block"}, {Template: "last"}}}
-	reply := "activity[1].score=1 activity[2].loss=2 activity[3].count=3 activity[4].value=4"
-	require.Equal(t, "activity[2].score=1 activity[2].loss=2 activity[1].count=3 activity[3].value=4", c.flowObservation(step, reply))
-	require.Equal(t, reply, c.flowObservation(harness.Step{}, reply))
+	step := harness.Step{Activities: []harness.Activity{{Template: "first", Name: "first"}, {Template: "block", Name: "block"}, {Template: "last", Name: "last-2"}}}
+	workflow := domain.WorkflowVersion{Activities: []domain.Activity{
+		{ID: "a", Name: "run-001"}, {ID: "b", Name: "run-002"}, {ID: "c", Name: "first"}, {ID: "d", Name: "last-2"},
+	}}
+	handles := []domain.ActivityHandle{
+		{RunID: "run", ActivityID: "a", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC score=1"},
+		{RunID: "run", ActivityID: "b", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC loss=2"},
+		{RunID: "run", ActivityID: "c", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC count=3"},
+		{RunID: "run", ActivityID: "d", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC value=4"},
+	}
+	run := domain.ExecutionRun{ID: "run", Mode: domain.ExecutionModeReal}
+	got := harnessObservation(run, workflow, handles, c.metricOrdinals(step))
+	require.Equal(t, "mode=real completed=4 seconds=0 cost=0 activity[1].count=3 activity[2].score=1 activity[3].value=4 activity[2].loss=2", got)
 }

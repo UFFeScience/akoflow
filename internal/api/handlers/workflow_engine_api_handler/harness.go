@@ -302,6 +302,7 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, targ
 	}
 	batch := HarnessBatch{Workflow: wf, WorkflowID: run.WorkflowID, Step: step.Index, EnvironmentID: run.Request.EnvironmentID, PriorRuns: prior, Mode: run.Request.Mode}
 	batch.target = target
+	batch.metricOrdinals = catalog.metricOrdinals(*step)
 	batch.CostLeft = run.Request.RemainingCost(run.Steps[:len(run.Steps)-1])
 	record := func(result HarnessBatchResult) {
 		step.WorkflowID, step.PlanID = result.WorkflowID, result.PlanID
@@ -325,6 +326,6 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, targ
 		checkpointErr = save()
 	})
 	record(result)
-	step.Observation = catalog.flowObservation(*step, result.Observation)
+	step.Observation = result.Observation
 	return errors.Join(err, checkpointErr)
 }

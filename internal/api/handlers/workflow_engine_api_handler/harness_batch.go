@@ -20,15 +20,16 @@ import (
 // HarnessBatch materializes the cumulative graph as a new native version.
 // Only the daemon supplies PriorRuns, keyed by the already executed activity name.
 type HarnessBatch struct {
-	target        harnessEnvironmentPin
-	onPrepared    func(HarnessBatchResult) error
-	CostLeft      *float64
-	Step          int
-	WorkflowID    string
-	Workflow      requests.Workflow
-	PriorRuns     map[string]string
-	EnvironmentID string
-	Mode          string
+	target         harnessEnvironmentPin
+	metricOrdinals map[string]int
+	onPrepared     func(HarnessBatchResult) error
+	CostLeft       *float64
+	Step           int
+	WorkflowID     string
+	Workflow       requests.Workflow
+	PriorRuns      map[string]string
+	EnvironmentID  string
+	Mode           string
 }
 
 func (h *Handler) harnessDefinition(ctx context.Context, wf requests.Workflow, workflowID string, step int) (domain.WorkflowDefinition, error) {
@@ -128,7 +129,7 @@ func (h *Handler) ExecuteHarnessBatch(ctx context.Context, batch HarnessBatch, s
 	if submitted != nil {
 		submitted(result.RunID)
 	}
-	err = h.observeHarnessRun(ctx, run.Workflow, &result)
+	err = h.observeHarnessRun(ctx, run.Workflow, batch.metricOrdinals, &result)
 	return result, err
 }
 
@@ -193,7 +194,7 @@ func (h *Handler) submittedHarnessRun(ctx context.Context, id string) (*domain.E
 	return run, err
 }
 
-func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.WorkflowVersion, result *HarnessBatchResult) error {
+func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.WorkflowVersion, metricOrdinals map[string]int, result *HarnessBatchResult) error {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -220,7 +221,7 @@ func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.Workflo
 					return err
 				}
 			}
-			result.Observation = harnessObservation(*run, workflow, handles, result.Tasks...)
+			result.Observation = harnessObservation(*run, workflow, handles, metricOrdinals, result.Tasks...)
 			return nil
 		case domain.ExecutionRunCancelled, domain.ExecutionRunFailed:
 			return fmt.Errorf("native execution %s %s, see execution details", run.ID, run.Status)
@@ -255,13 +256,16 @@ func (h *Handler) cancelHarnessRun(ctx context.Context, id string) error {
 	return ctx.Err()
 }
 
-// Only explicitly marked numeric metrics may leave the daemon. Activity output,
-// stderr, paths, handle metadata and arbitrary metric names stay on the runner.
-func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion, handles []domain.ActivityHandle, tasks ...domain.TaskExecution) string {
+const harnessObservationLimit = 1024
+
+func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion, handles []domain.ActivityHandle, metricOrdinals map[string]int, tasks ...domain.TaskExecution) string {
 	var out strings.Builder
 	ordinals := map[string]int{}
 	for i, a := range workflow.Activities {
 		ordinals[a.ID] = i + 1
+		if metricOrdinals != nil {
+			ordinals[a.ID] = metricOrdinals[a.Name]
+		}
 	}
 	skipped := map[string]bool{}
 	for _, task := range latestTaskAttempts(tasks) {
@@ -273,33 +277,70 @@ func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion
 	if len(skipped) > 0 {
 		fmt.Fprintf(&out, " skipped=%d", len(skipped))
 	}
+	// Bound each queue independently. A noisy first activity must not consume
+	// the space needed to compare its peers, even across multiple handles.
+	type queue struct {
+		metrics []string
+		bytes   int
+	}
+	groups := make([]queue, len(workflow.Activities)+1)
+	total := out.Len()
+	rounds := 0
 	for _, handle := range handles {
 		index := ordinals[handle.ActivityID]
-		if index == 0 || skipped[handle.ActivityID] || handle.RunID != run.ID || handle.Status != domain.HandleCompleted {
+		if index <= 0 || index >= len(groups) || skipped[handle.ActivityID] || handle.RunID != run.ID || handle.Status != domain.HandleCompleted {
 			continue
 		}
+		group := &groups[index]
 		for line := range strings.SplitSeq(handle.Log, "\n") {
-			line, ok := strings.CutPrefix(strings.TrimSpace(line), "AKOFLOW_METRIC ")
-			if !ok || len(line) > 64 {
+			if group.bytes >= harnessObservationLimit {
+				break
+			}
+			if metric := harnessMetric(index, line); metric != "" {
+				group.metrics = append(group.metrics, metric)
+				group.bytes += len(metric)
+				total += len(metric)
+			}
+		}
+		rounds = max(rounds, len(group.metrics))
+	}
+	if total > harnessObservationLimit {
+		out.WriteString(" metricsTruncated=1")
+	}
+	for round := range rounds {
+		for _, group := range groups {
+			if round >= len(group.metrics) {
 				continue
 			}
-			key, raw, ok := strings.Cut(line, "=")
-			if !ok {
-				continue
-			}
-			switch key {
-			case "score", "accuracy", "f1", "loss", "precision", "recall", "error", "mean", "stddev", "count", "quality", "value":
-				value, err := strconv.ParseFloat(raw, 64)
-				if err == nil && !math.IsInf(value, 0) && !math.IsNaN(value) {
-					fmt.Fprintf(&out, " activity[%d].%s=%.8g", index, key, value)
-				}
-			}
-			if out.Len() >= 1024 {
+			metric := group.metrics[round]
+			if out.Len()+len(metric) > harnessObservationLimit {
 				return out.String()
 			}
+			out.WriteString(metric)
 		}
 	}
 	return out.String()
+}
+
+// Only explicitly marked numeric metrics may leave the daemon. Activity output,
+// stderr, paths, handle metadata and arbitrary metric names stay on the runner.
+func harnessMetric(index int, line string) string {
+	line, ok := strings.CutPrefix(strings.TrimSpace(line), "AKOFLOW_METRIC ")
+	if !ok || len(line) > 64 {
+		return ""
+	}
+	key, raw, ok := strings.Cut(line, "=")
+	if !ok {
+		return ""
+	}
+	switch key {
+	case "score", "accuracy", "f1", "loss", "precision", "recall", "error", "mean", "stddev", "count", "quality", "value":
+		value, err := strconv.ParseFloat(raw, 64)
+		if err == nil && !math.IsInf(value, 0) && !math.IsNaN(value) {
+			return fmt.Sprintf(" activity[%d].%s=%.8g", index, key, value)
+		}
+	}
+	return ""
 }
 
 func checkHarnessEstimate(ctx context.Context, b HarnessBatch, estimate domain.PredictedMetrics) error {

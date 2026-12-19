@@ -30,11 +30,43 @@ func TestHarnessObservationRestrictsRuntimeFeedback(t *testing.T) {
 		{RunID: "other", ActivityID: "train", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC score=2"},
 		{RunID: "run", ActivityID: "prepare", Status: domain.HandleFailed, Log: "AKOFLOW_METRIC score=3"},
 	}
-	require.Equal(t, "mode=real completed=2 seconds=3 cost=0.03 activity[2].score=0.82 activity[2].f1=0.15", harnessObservation(run, workflow, handles))
+	require.Equal(t, "mode=real completed=2 seconds=3 cost=0.03 activity[2].score=0.82 activity[2].f1=0.15", harnessObservation(run, workflow, handles, nil))
 	skipped := domain.TaskExecution{ActivityID: "train", Status: domain.TaskSkipped}
-	require.Equal(t, "mode=real completed=1 seconds=3 cost=0.03 skipped=1", harnessObservation(run, workflow, handles, skipped, skipped))
-	handles[0].Log = strings.Repeat("AKOFLOW_METRIC quality=0.5\n", 5000)
-	require.Less(t, len(harnessObservation(run, workflow, handles)), 1100)
+	require.Equal(t, "mode=real completed=1 seconds=3 cost=0.03 skipped=1", harnessObservation(run, workflow, handles, nil, skipped, skipped))
+}
+
+func TestHarnessObservationSharesFeedbackAcrossActivities(t *testing.T) {
+	workflow := domain.WorkflowVersion{Activities: []domain.Activity{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
+	run := domain.ExecutionRun{ID: "run", Mode: domain.ExecutionModeReal}
+	handles := []domain.ActivityHandle{
+		{RunID: "run", ActivityID: "a", Status: domain.HandleCompleted, Log: strings.Repeat("AKOFLOW_METRIC quality=0.5\n", 5000)},
+		{RunID: "run", ActivityID: "b", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC score=0.9\nAKOFLOW_METRIC loss=0.1"},
+		{RunID: "run", ActivityID: "c", Status: domain.HandleCompleted, Log: "AKOFLOW_METRIC score=999"},
+	}
+	skipped := domain.TaskExecution{ActivityID: "c", Status: domain.TaskSkipped}
+	got := harnessObservation(run, workflow, handles, nil, skipped)
+	prefix := "mode=real completed=2 seconds=0 cost=0 skipped=1 metricsTruncated=1" +
+		" activity[1].quality=0.5 activity[2].score=0.9 activity[1].quality=0.5 activity[2].loss=0.1"
+	require.True(t, strings.HasPrefix(got, prefix), got)
+	require.NotContains(t, got, "activity[3]")
+	require.LessOrEqual(t, len(got), 1024)
+	handles[0], handles[1] = handles[1], handles[0]
+	require.Equal(t, got, harnessObservation(run, workflow, handles, nil, skipped))
+}
+
+func TestHarnessObservationBoundsCompleteMetrics(t *testing.T) {
+	workflow := domain.WorkflowVersion{Activities: []domain.Activity{{ID: "a"}}}
+	run := domain.ExecutionRun{ID: "run", Mode: domain.ExecutionModeReal}
+	log := strings.Repeat("AKOFLOW_METRIC score=1\n", 48) + "AKOFLOW_METRIC score=1.23456\n"
+	handles := []domain.ActivityHandle{{RunID: "run", ActivityID: "a", Status: domain.HandleCompleted, Log: log + "AKOFLOW_METRIC arbitrary=2\n"}}
+	header := "mode=real completed=1 seconds=0 cost=0"
+	metrics := strings.Repeat(" activity[1].score=1", 48)
+	got := harnessObservation(run, workflow, handles, nil)
+	require.Len(t, got, 1024)
+	require.Equal(t, header+metrics+" activity[1].score=1.23456", got)
+
+	handles[0].Log += "AKOFLOW_METRIC score=2"
+	require.Equal(t, header+" metricsTruncated=1"+metrics, harnessObservation(run, workflow, handles, nil))
 }
 
 func TestHarnessRejectsForgedWorkspaceReferences(t *testing.T) {

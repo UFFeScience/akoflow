@@ -9,6 +9,8 @@ A workflow lists the activities in a scientific computation and the order in whi
 
 You can create one in Desktop or import portable YAML. Start with the steps below; use the [workflow specification](/docs/internal/workflow-spec) when you need exact fields, limits, and compatibility rules.
 
+See [Workflow operators](/docs/guides/workflows/operators) for twelve examples of structured control flow.
+
 ## Using AkôFlow Desktop
 
 1. Open **Workflows → Workflow definitions**.
@@ -20,7 +22,7 @@ You can create one in Desktop or import portable YAML. Start with the steps belo
 
 <img src={require('@site/static/img/interface/workflows/definitions.png').default} alt="AkôFlow Desktop Workflow definitions catalog showing Import YAML, Create workflow, versioned workflow rows, and activity counts." />
 
-*The catalog is the entry point for either path: use **Import YAML** for a portable definition or **Create workflow** to enter activities in Desktop. After creation, open the row to inspect the immutable version and its DAG.*
+_The catalog is the entry point for either path: use **Import YAML** for a portable definition or **Create workflow** to enter activities in Desktop. After creation, open the row to inspect the immutable version and its DAG._
 
 The import action accepts the same portable YAML format as the API. Export removes generated IDs and resolved runtime paths so that the result can be imported as a new definition.
 

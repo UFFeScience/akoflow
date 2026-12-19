@@ -297,10 +297,7 @@ func (s *Supervisor) executeActivities(ctx context.Context, request ports.Execut
 	if err := s.initializeWorkspaces(ctx, request, activities, assignments, resources); err != nil {
 		return domain.ExecutionTrace{}, fmt.Errorf("initialize activity workspaces: %w", err)
 	}
-	predecessors := make(map[string][]string)
-	for activityID := range activities {
-		predecessors[activityID] = workspaceProducers(request.Workflow, activityID)
-	}
+	predecessors, flowIDs := flowPredecessors(request, activities)
 	completed := make(map[string]domain.TaskExecution)
 	running := make(map[string]domain.ActivityHandle)
 	tasks := make(map[string]domain.TaskExecution)
@@ -385,10 +382,11 @@ func (s *Supervisor) executeActivities(ctx context.Context, request ports.Execut
 		if request.Run.Mode == domain.ExecutionModeInteractive && len(running) > 0 {
 			return runningTrace(request, tasks, transfers), nil
 		}
-		ready := readyActivities(activities, predecessors, completed, running, tasks)
-		admitted := plannedReadyActivities(
-			ready, assignments, pendingAllocations,
-		)
+		ready, waiting, err := s.readyFlowActivities(ctx, &request, activities, predecessors, completed, running, tasks, flowIDs, assignments, attempts)
+		if err != nil {
+			return domain.ExecutionTrace{}, err
+		}
+		admitted := plannedReadyActivities(ready, assignments, pendingAllocations)
 		admitted = capacityReadyActivities(admitted, assignments, resources, activities, tasks, pendingAllocations)
 		if err := s.queueReadyActivities(ctx, request, ready, assignments, tasks, attempts); err != nil {
 			return domain.ExecutionTrace{}, err
@@ -435,10 +433,10 @@ func (s *Supervisor) executeActivities(ctx context.Context, request ports.Execut
 			delete(readyAllocations, activityID)
 		}
 		s.scheduleIdleCloudStops(request, completed, tasks, stoppingInstances, idleStops)
-		if len(running) == 0 && len(pendingStarts) == 0 && len(pendingAllocations) == 0 && len(immediate) == 0 && len(completed) < len(activities) {
+		if !waiting && len(running) == 0 && len(pendingStarts) == 0 && len(pendingAllocations) == 0 && len(immediate) == 0 && len(completed) < len(activities) {
 			return domain.ExecutionTrace{}, fmt.Errorf("execution cannot progress: dependency cycle or incomplete plan")
 		}
-		if len(running) > 0 || len(pendingStarts) > 0 || len(pendingAllocations) > 0 || len(immediate) > 0 {
+		if waiting || len(running) > 0 || len(pendingStarts) > 0 || len(pendingAllocations) > 0 || len(immediate) > 0 {
 			select {
 			case <-ctx.Done():
 				return domain.ExecutionTrace{}, ctx.Err()
@@ -813,9 +811,11 @@ func (s *Supervisor) startReadyActivity(
 	resources map[string]domain.Resource,
 	readyAllocations map[string]domain.RuntimeAllocation,
 ) startResult {
-	result := startResult{activityID: activityID, readyAt: unixNow()}
 	activity, assignment := activities[activityID], assignments[activityID]
-	result.assignment = assignment
+	result := startResult{activityID: activityID, readyAt: unixNow(), assignment: assignment}
+	if result.err = s.bindWebhook(ctx, request.Run.ID, &activity); result.err != nil {
+		return result
+	}
 	resource, ok := resources[assignment.ResourceID]
 	if !ok {
 		result.resource = domain.Resource{ID: assignment.ResourceID}
@@ -1513,6 +1513,7 @@ func taskExecutionID(runID, activityID string, attempt int) string {
 }
 
 func completeTask(task *domain.TaskExecution, handle domain.ActivityHandle) {
+	recordDecision(task, handle)
 	task.Status, task.FinishedAt = domain.TaskCompleted, handle.FinishedAt
 	applyHandleTiming(task, handle)
 	task.RuntimeSeconds = maxFloat(0, handle.FinishedAt-executionStartedAt(handle))

@@ -121,3 +121,13 @@ PRISM-CC. Label simulated and measured evidence explicitly.
 
 See the [Desktop contribution guide](https://github.com/UFFeScience/akoflow-desktop/blob/main/AGENTS.md)
 for the implementation rules.
+
+## Workflow operators
+
+- Preserve existing DAGs, YAML round trips and the shared activity diagram and card design. Keep one stacked card per logical activity. Show aggregate information and let users select an occurrence from its details.
+- Carry operator semantics and occurrence IDs through creation, planning, independent resource allocation, monitoring, data, logs, metrics, API, CLI, MCP and Hub import/export. Reuse existing views and drawers.
+- Include a runnable YAML example, positive and negative tests for every new operator. Measure coverage before and after, increase it without regressions, and verify actual execution locally and on the homeserver. Report unverified surfaces explicitly.
+- Maintain backward compatibility with published releases. Remove unreleased experimental syntax, aliases and examples when superseded, including changes only present on main.
+- Expose every implemented capability via both API and MCP. Test creation, editing, duplication and release workflow compatibility.
+
+- AkôFlow: keep a single authored command per activity. Bash is only the command to execute. Store iteration counts, collections, conditions and all orchestration in structured YAML fields independent of the command. Preserve both independently in UI, API, MCP, edit and duplicate. Never present generated executor glue as the authored command. Prefer a flat desktop workspace with compact contextual actions.

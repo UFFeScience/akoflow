@@ -1,0 +1,20 @@
+name: example-matrix
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+  - name: work
+    run: echo "$AKOFLOW_PARAM_RATE $AKOFLOW_PARAM_MODEL"
+  flow:
+    steps:
+    - operator: matrix
+      parameters:
+        rate:
+        - 1
+        - 2
+        model:
+        - a
+        - b
+      steps:
+      - activity: work
+      maxParallel: 2

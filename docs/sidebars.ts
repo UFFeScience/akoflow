@@ -115,6 +115,7 @@ const sidebars: SidebarsConfig = {
           collapsed: true,
           items: [
             "guides/workflows/definitions",
+            "guides/workflows/operators",
             "guides/workflows/planning",
             "guides/workflows/executions",
           ],

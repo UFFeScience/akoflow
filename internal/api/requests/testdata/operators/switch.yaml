@@ -1,0 +1,20 @@
+name: example-switch
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+  - name: work
+    run: echo "work ${AKOFLOW_ITEM:-} ${AKOFLOW_PARAM_RATE:-} ${AKOFLOW_ITERATION:-}"
+  - name: finish
+    run: echo done
+  - name: fail
+    run: exit 7
+  flow:
+    steps:
+    - operator: switch
+      activity: fail
+      cases:
+        '7':
+        - activity: work
+      default:
+      - activity: finish

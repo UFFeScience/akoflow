@@ -222,6 +222,7 @@ func registerExecutionRoutes(mux *http.ServeMux, workflowEngine *workflow_engine
 	mux.HandleFunc("GET /akoflow-api/execution-runs/{runId}/recovery/", http_config.KernelHandler(workflowEngine.GetExecutionRecovery))
 	mux.HandleFunc("POST /akoflow-api/execution-runs/{runId}/recovery/", http_config.KernelHandler(workflowEngine.RecoverExecution))
 	mux.HandleFunc("POST /akoflow-api/execution-runs/{runId}/preserve-cloud-workspaces/", http_config.KernelHandler(workflowEngine.PreserveCancelledCloudWorkspaces))
+	mux.HandleFunc("POST /akoflow-api/execution-runs/{runId}/activities/{activityId}/release/", http_config.KernelHandler(workflowEngine.ReleaseExecutionActivity))
 	mux.HandleFunc("POST /akoflow-api/execution-runs/{runId}/activities/{activityId}/interrupt/", http_config.KernelHandler(workflowEngine.InterruptExecutionActivity))
 	mux.HandleFunc("GET /akoflow-api/execution-runs/{runId}/activity-metrics/", http_config.KernelHandler(workflowEngine.ListActivityMetricSummaries))
 	mux.HandleFunc("GET /akoflow-api/execution-runs/{runId}/activities/{activityId}/metrics/", http_config.KernelHandler(workflowEngine.ListActivityMetricSamples))
@@ -372,6 +373,8 @@ func registerSSHKeyRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_ap
 func registerWorkflowRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_api_handler.Handler) {
 	mux.HandleFunc("POST /akoflow-api/shell-command-validations/", http_config.KernelHandler(workflowEngine.ValidateShellCommand))
 	mux.HandleFunc("POST /akoflow-api/workflow-definitions/", http_config.KernelHandler(workflowEngine.CreateWorkflow))
+	mux.HandleFunc("POST /akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/", http_config.KernelHandler(workflowEngine.ReviseWorkflow))
+	mux.HandleFunc("POST /akoflow-api/workflow-definitions/preview/", http_config.KernelHandler(workflowEngine.PreviewWorkflow))
 	mux.HandleFunc("POST /akoflow-api/workflow-definitions/import/", http_config.KernelHandler(workflowEngine.CreateWorkflow))
 	mux.HandleFunc("GET /akoflow-api/workflow-definitions/", http_config.KernelHandler(workflowEngine.ListWorkflows))
 	mux.HandleFunc("GET /akoflow-api/workflow-versions/{versionId}/", http_config.KernelHandler(workflowEngine.GetWorkflowVersion))

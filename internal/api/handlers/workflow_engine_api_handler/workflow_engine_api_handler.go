@@ -1332,7 +1332,7 @@ func (h *Handler) GetExecution(w http.ResponseWriter, r *http.Request) {
 		"activityAttempts": activityAttempts, "handles": handles, "events": events,
 	}
 	h.addActivityTestContext(r.Context(), run.ID, response)
-	if err := h.addMonitorWorkspaces(r.Context(), run.ID, response, monitor); err != nil {
+	if err := h.addExecutionState(r.Context(), run.ID, response, monitor); err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

@@ -1,0 +1,19 @@
+name: example-if
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+  - name: work
+    run: echo "work ${AKOFLOW_ITEM:-} ${AKOFLOW_PARAM_RATE:-} ${AKOFLOW_ITERATION:-}"
+  - name: finish
+    run: echo done
+  - name: check
+    run: exit 0
+  flow:
+    steps:
+    - if:
+        activity: check
+      then:
+      - activity: work
+      else:
+      - activity: finish

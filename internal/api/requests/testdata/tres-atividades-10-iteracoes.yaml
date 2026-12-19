@@ -1,0 +1,31 @@
+name: tres-atividades-10-iteracoes
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+    - name: atividade-1
+      run: |
+        echo "Atividade 1 — início"
+    - name: atividade-2
+      run: |
+        echo "Atividade 2 — iteração ${AKOFLOW_ITERATION} de 10"
+        printf '%s\n' "$AKOFLOW_ITERATION" >> iteracoes.txt
+    - name: atividade-3
+      dependsOn: [ciclo]
+      run: |
+        set -eu
+        mapfile -t etapas < flow-files/*/iteracoes.txt
+        test "${#etapas[@]}" -eq 10
+        for i in "${!etapas[@]}"; do
+          test "${etapas[i]}" -eq "$((i + 1))"
+        done
+        echo "Atividade 3 — dez iterações concluídas em ordem"
+  flow:
+    name: ciclo
+    dependsOn: [atividade-1]
+    steps:
+      - id: repetir
+        repeat:
+          maxIterations: 10
+          steps:
+            - activity: atividade-2

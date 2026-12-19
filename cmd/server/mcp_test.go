@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"gopkg.in/yaml.v3"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -89,5 +91,91 @@ func TestMCPUsesRealDaemonWorkflowContracts(t *testing.T) {
 	actual, _ := json.Marshal(wrapped["data"])
 	if string(expected) != string(actual) {
 		t.Fatal("MCP projection diverged from daemon API")
+	}
+	verifyRevision(t, session)
+	verifyOperatorPreviews(t, session)
+}
+
+func verifyRevision(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	var body map[string]any
+	err := json.Unmarshal([]byte(`{
+ "name":"MCP contract workflow",
+ "spec":{"namespace":"science","image":"bash:5.2",
+ "activities":[{"name":"check","run":"exit 0"},{"name":"work","run":"echo ready","execution":{"retry":{"attempts":2}}}],
+ "flow":{"steps":[{"operator":"repeat","mode":"before","condition":"check","maxIterations":2,"steps":[{"activity":"work"}]}]}}
+ }`), &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"preview_workflow", "revise_workflow", "duplicate_workflow"} {
+		args := map[string]any{"requestId": "contract-" + name, "body": body}
+		if name == "revise_workflow" {
+			args["path"] = map[string]any{"workflowId": "mcp-contract-workflow", "baseVersion": "mcp-contract-workflow-v1"}
+		}
+		if name == "duplicate_workflow" {
+			args["path"] = map[string]any{"workflowId": "mcp-contract-workflow"}
+			args["body"] = map[string]any{"name": "Copy"}
+		}
+		result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.IsError {
+			t.Fatalf("%s failed %v", name, result.Content[0])
+		}
+		raw, _ := json.Marshal(result.StructuredContent)
+		var envelope struct{ Data json.RawMessage }
+		if err = json.Unmarshal(raw, &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if name != "preview_workflow" {
+			var result struct{ Version json.RawMessage }
+			if err = json.Unmarshal(envelope.Data, &result); err != nil {
+				t.Fatal(err)
+			}
+			envelope.Data = result.Version
+		}
+		var version struct {
+			Activities []any
+			Version    int
+		}
+		if err = json.Unmarshal(envelope.Data, &version); err != nil {
+			t.Fatal(err)
+		}
+		if len(version.Activities) != 4 {
+			t.Fatalf("missing activities for %s", name)
+		}
+		if name == "revise_workflow" && version.Version != 2 {
+			t.Fatal("missing second version")
+		}
+	}
+}
+
+func verifyOperatorPreviews(t *testing.T, session *mcp.ClientSession) {
+	t.Helper()
+	paths, err := filepath.Glob("../../internal/api/requests/testdata/operators/*.yaml")
+	if err != nil || len(paths) != 12 {
+		t.Fatalf("operator fixtures %d: %v", len(paths), err)
+	}
+	for _, path := range paths {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]any
+			if err = yaml.Unmarshal(raw, &body); err != nil {
+				t.Fatal(err)
+			}
+			args := map[string]any{"requestId": "preview-" + filepath.Base(path), "body": body}
+			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "preview_workflow", Arguments: args})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.IsError {
+				t.Fatalf("preview failed: %v", result.Content[0])
+			}
+		})
 	}
 }

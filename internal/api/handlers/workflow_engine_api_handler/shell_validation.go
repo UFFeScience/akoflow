@@ -21,12 +21,13 @@ type shellValidation struct {
 	Diagnostics []shellDiagnostic `json:"diagnostics"`
 }
 
-// ValidateShellCommand parses POSIX sh without invoking an interpreter or
+// ValidateShellCommand parses shell scripts without invoking an interpreter or
 // expanding substitutions. Invalid scripts are a successful validation response.
 func (h *Handler) ValidateShellCommand(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8*maxShellCommandBytes)
 	var request struct {
 		Command string `json:"command"`
+		Shell   string `json:"shell,omitempty"`
 	}
 	if !decode(w, r, &request) {
 		return
@@ -40,7 +41,11 @@ func (h *Handler) ValidateShellCommand(w http.ResponseWriter, r *http.Request) {
 	case strings.ContainsRune(request.Command, 0):
 		result.Diagnostics = append(result.Diagnostics, shellDiagnostic{Message: "Shell commands cannot contain NUL bytes."})
 	default:
-		parser := syntax.NewParser(syntax.Variant(syntax.LangPOSIX))
+		variant := syntax.LangPOSIX
+		if request.Shell == "bash" {
+			variant = syntax.LangBash
+		}
+		parser := syntax.NewParser(syntax.Variant(variant))
 		file, err := parser.Parse(strings.NewReader(request.Command), "")
 		if err != nil {
 			diagnostic := shellDiagnostic{Message: err.Error()}

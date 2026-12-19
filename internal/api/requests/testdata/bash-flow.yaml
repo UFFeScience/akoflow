@@ -1,0 +1,64 @@
+name: processar-lote
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+    - name: processar
+      outputs:
+        score: { path: score.txt }
+      run: |
+        set -eu
+        printf '%s\n' "$((90 + 2 * AKOFLOW_ITERATION))" > score.txt
+    - name: avaliar-convergencia
+      inputs:
+        score: { path: score.txt }
+      run: |
+        set -eu
+        IFS= read -r score < score.txt || exit 2
+        case "$score" in
+          ''|*[!0-9]*) exit 2 ;;
+        esac
+        test "$score" -ge 95
+    - name: decidir-publicacao
+      inputs:
+        score: { path: score.txt }
+      run: |
+        set -eu
+        IFS= read -r score < score.txt || exit 2
+        case "$score" in
+          ''|*[!0-9]*) exit 2 ;;
+        esac
+        test "$score" -ge 97
+    - name: publicar
+      run: echo "Publicar resultado"
+    - name: revisar
+      run: echo "Encaminhar resultado para revisão"
+  flow:
+    steps:
+      - id: ajustar
+        repeat:
+          maxIterations: 5
+          steps:
+            - id: gerar
+              activity: processar
+          until:
+            activity: avaliar-convergencia
+            inputs:
+              score: steps.gerar.outputs.score
+          outputs:
+            score: steps.gerar.outputs.score
+      - id: encaminhar
+        if:
+          activity: decidir-publicacao
+          inputs:
+            score: steps.ajustar.outputs.score
+        then:
+          - activity: publicar
+        else:
+          - activity: revisar
+  triggers:
+    - id: diario
+      schedule:
+        cron: "0 6 * * *"
+        timezone: America/Sao_Paulo
+        overlap: skip

@@ -108,7 +108,10 @@ func TestLocalWorkspaceLifecycleRefusesWrongMarkerAndUnsafePath(t *testing.T) {
 }
 
 func TestPruneLocalWorkspaceInputsRemovesOnlyUnchangedInheritedFiles(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(root, "run-1", "activity-1")
 	workspace := domain.ActivityWorkspace{ID: "workspace-run-1-activity-1", RunID: "run-1",
 		ActivityID: "activity-1", ExecutionPath: path}

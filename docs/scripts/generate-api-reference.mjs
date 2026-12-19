@@ -114,7 +114,8 @@ const queryDescriptions = {
   mode: "Limit execution runs to this execution mode.",
   outcome: "Limit results to this audit outcome.",
   page: "One-based result page.",
-  localOnly: "Inspect locally available image metadata without querying the remote registry.",
+  localOnly:
+    "Inspect locally available image metadata without querying the remote registry.",
   pageSize: "Number of results per page.",
   schedulePlanId: "Limit execution history to this schedule plan.",
   view: "Read model to return. Execution views include monitor, status, activity, logs, events, and data; catalog endpoints also expose options, summary, inventory, or count views.",
@@ -384,6 +385,12 @@ const runnableSimulationRequests = {
 // These notes come from handler calls and the credential/operation services,
 // not from JSON tags alone. Keep them scoped to fields the service validates.
 const verifiedRequestNotes = {
+  "POST /akoflow-api/execution-runs/{runId}/activities/{activityId}/release/":
+    "Use the pending gate's run and activity IDs. Submit a JSON object matching the required webhookFields for a typed webhook. An approval requires no payload. A released or inactive gate returns 409.",
+  "POST /akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/":
+    "Submit the entire workflow definition with unchanged name and namespace. Use the current version ID for baseVersion. The daemon creates a new immutable version (201). An archived or stale base returns 409.",
+  "POST /akoflow-api/workflow-definitions/preview/":
+    "Submit the portable workflow as JSON. The daemon validates and expands it into a planned activity graph without storing or executing the workflow. Invalid definitions return 422.",
   "PUT /akoflow-api/instances/default/backups/":
     "Provide an absolute daemon-side `destination`, `intervalHours` from 0 to 8760, and `retain` from 1 to 1000. Zero disables automatic backups.",
   "POST /akoflow-api/instances/default/backups/":

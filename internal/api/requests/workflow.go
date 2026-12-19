@@ -13,14 +13,25 @@ import (
 )
 
 type Workflow struct {
-	Name string       `json:"name"`
-	Spec WorkflowSpec `json:"spec"`
+	revision int
+	Name     string       `json:"name"`
+	Spec     WorkflowSpec `json:"spec"`
 }
 
 // FromDomain converts a persisted workflow back to the portable authoring
 // format accepted by Domain. It deliberately omits generated IDs and runtime
 // resolution state, so an exported file can be imported as a new definition.
 func FromDomain(definition domain.WorkflowDefinition) Workflow {
+	if len(definition.Version.Activities) > 0 {
+		meta := definition.Version.Activities[0].Metadata
+		if source, ok := meta["bashFlowSource"].(string); ok {
+			var original Workflow
+			if json.Unmarshal([]byte(source), &original) == nil && original.Spec.Flow != nil {
+				original.Name = definition.Name
+				return original
+			}
+		}
+	}
 	dependencies := make(map[string][]string)
 	for _, dependency := range definition.Version.Dependencies {
 		dependencies[dependency.ActivityID] = append(dependencies[dependency.ActivityID], dependency.DependsOnActivityID)
@@ -47,12 +58,22 @@ func FromDomain(definition domain.WorkflowDefinition) Workflow {
 			DependsOn:   predecessors,
 			Simulation:  activity.Simulation,
 		}
-		if activity.ActivityTypeID != definition.ID+"-activity" {
-			item.ActivityType = strings.TrimPrefix(activity.ActivityTypeID, definition.ID+"-")
+		if activity.ActivityTypeID != versionPrefix(definition)+"-activity" {
+			item.ActivityType = strings.TrimPrefix(activity.ActivityTypeID, versionPrefix(definition)+"-")
 		}
 		item.Metadata = map[string]any{}
 		for key, value := range metadata {
 			item.Metadata[key] = value
+		}
+		if templates, ok := item.Metadata["scheduleTemplates"]; ok {
+			data, _ := json.Marshal(templates)
+			var values []scheduleTemplate
+			if json.Unmarshal(data, &values) == nil {
+				for _, v := range values {
+					request.Spec.Triggers = append(request.Spec.Triggers, v.Trigger)
+				}
+			}
+			delete(item.Metadata, "scheduleTemplates")
 		}
 		delete(item.Metadata, "workspaceProjectionVolumes") // derived for each placement
 		if metadata != nil {
@@ -62,6 +83,7 @@ func FromDomain(definition domain.WorkflowDefinition) Workflow {
 			item.MountPath, _ = metadata["mountPath"].(string)
 			item.WorkspaceSeedPath, _ = metadata["workspaceSeedPath"].(string)
 		}
+		restoreSettings(&item)
 		request.Spec.Activities = append(request.Spec.Activities, item)
 	}
 	for _, dependency := range definition.Version.DataDependencies {
@@ -80,7 +102,7 @@ func FromDomain(definition domain.WorkflowDefinition) Workflow {
 func PortableWorkflow(definition domain.WorkflowDefinition) Workflow {
 	request := FromDomain(definition)
 	for _, activityType := range definition.Types {
-		if activityType.ID == definition.ID+"-activity" {
+		if activityType.ID == versionPrefix(definition)+"-activity" {
 			request.Spec.Image = activityType.DefaultImage
 			break
 		}
@@ -103,6 +125,8 @@ func (request Workflow) YAML() ([]byte, error) {
 }
 
 type WorkflowSpec struct {
+	Flow             *Flow                    `json:"flow,omitempty"`
+	Triggers         []Trigger                `json:"triggers,omitempty"`
 	Namespace        string                   `json:"namespace"`
 	Image            string                   `json:"image,omitempty"`
 	StorageClassName string                   `json:"storageClassName,omitempty"`
@@ -125,10 +149,17 @@ type StoragePolicy struct {
 }
 
 type WorkflowActivity struct {
+	authoredScript    *string
+	settings          string
+	Execution         *ExecutionSettings         `json:"execution,omitempty"`
+	Cache             *CacheSettings             `json:"cache,omitempty"`
+	Recovery          *RecoverySettings          `json:"recovery,omitempty"`
+	Inputs            map[string]FlowFile        `json:"inputs,omitempty"`
+	Outputs           map[string]FlowFile        `json:"outputs,omitempty"`
 	Name              string                     `json:"name"`
 	ActivityType      string                     `json:"activityType,omitempty"`
 	Metadata          map[string]any             `json:"metadata,omitempty"`
-	Command           domain.ActivityCommand     `json:"command"`
+	Command           domain.ActivityCommand     `json:"command,omitzero"`
 	Image             string                     `json:"image,omitempty"`
 	Runtime           string                     `json:"runtime,omitempty"`
 	Run               string                     `json:"run,omitempty"`
@@ -144,16 +175,55 @@ type WorkflowActivity struct {
 }
 
 func (request Workflow) Domain() (domain.WorkflowDefinition, error) {
+	for _, a := range request.Spec.Activities {
+		if _, ok := a.Metadata["flowGuards"]; ok {
+			return domain.WorkflowDefinition{}, fmt.Errorf("reserved flow guards")
+		}
+		if _, ok := a.Metadata["bashFlowSource"]; ok {
+			return domain.WorkflowDefinition{}, fmt.Errorf("reserved flow metadata")
+		}
+		if _, ok := a.Metadata["scheduleTemplates"]; ok {
+			return domain.WorkflowDefinition{}, fmt.Errorf("reserved schedule metadata")
+		}
+		if request.Spec.Flow == nil && (len(a.Inputs) > 0 || len(a.Outputs) > 0) {
+			return domain.WorkflowDefinition{}, fmt.Errorf("file bindings require flow")
+		}
+	}
+	templates, err := scheduleTemplates(request.Spec.Triggers)
+	if err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	var source []byte
+	if request.Spec.Flow != nil {
+		source, err = json.Marshal(request)
+		if err != nil {
+			return domain.WorkflowDefinition{}, err
+		}
+	}
+	request.Spec, err = applyPolicies(request.Spec)
+	if err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	if request.Spec.Flow != nil {
+		compiled, err := planFlow(request.Spec)
+		if err != nil {
+			return domain.WorkflowDefinition{}, err
+		}
+		request.Spec.Activities = compiled
+	}
+	return request.buildDefinition(source, templates)
+}
+func (request Workflow) buildDefinition(source []byte, templates []scheduleTemplate) (domain.WorkflowDefinition, error) {
 	workflowID := identifier(request.Name)
 	if workflowID == "" || request.Spec.Namespace == "" {
 		return domain.WorkflowDefinition{}, fmt.Errorf("workflow name and spec.namespace are required")
 	}
-	versionID := workflowID + "-v1"
-	typeID := workflowID + "-activity"
+	number, versionID, prefix := request.versionIdentity(workflowID)
+	typeID := prefix + "-activity"
 	definition := domain.WorkflowDefinition{
 		ID: workflowID, ExternalID: workflowID, Name: request.Name, Namespace: request.Spec.Namespace,
 		Types:   []domain.ActivityType{{ID: typeID, Name: request.Name + " activity", DefaultImage: request.Spec.Image}},
-		Version: domain.WorkflowVersion{ID: versionID, WorkflowID: workflowID, Version: 1, DefinitionHash: versionID},
+		Version: domain.WorkflowVersion{ID: versionID, WorkflowID: workflowID, Version: number, DefinitionHash: versionID},
 	}
 	names := make(map[string]string, len(request.Spec.Activities))
 	for _, value := range request.Spec.Activities {
@@ -164,7 +234,7 @@ func (request Workflow) Domain() (domain.WorkflowDefinition, error) {
 		if _, exists := names[value.Name]; exists {
 			return domain.WorkflowDefinition{}, fmt.Errorf("duplicate activity %q", value.Name)
 		}
-		names[value.Name] = workflowID + "-" + id
+		names[value.Name] = prefix + "-" + id
 	}
 	for index, value := range request.Spec.Activities {
 		activityTypeID := typeID
@@ -173,7 +243,7 @@ func (request Workflow) Domain() (domain.WorkflowDefinition, error) {
 			if family == "" {
 				return domain.WorkflowDefinition{}, fmt.Errorf("activity %q has an empty activityType", value.Name)
 			}
-			activityTypeID = workflowID + "-" + family
+			activityTypeID = prefix + "-" + family
 			found := false
 			for _, existing := range definition.Types {
 				if existing.ID == activityTypeID {
@@ -188,6 +258,9 @@ func (request Workflow) Domain() (domain.WorkflowDefinition, error) {
 		activity, err := activityDomain(value, names[value.Name], request.Spec.Image, versionID, activityTypeID, index)
 		if err != nil {
 			return domain.WorkflowDefinition{}, err
+		}
+		if index == 0 {
+			attachFlowMetadata(activity, source, templates)
 		}
 		definition.Version.Activities = append(definition.Version.Activities, activity)
 		for _, predecessor := range value.DependsOn {
@@ -266,6 +339,9 @@ func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID,
 	for key, value := range value.Metadata {
 		metadata[key] = value
 	}
+	if value.settings != "" {
+		metadata["activitySettings"] = value.settings
+	}
 	delete(metadata, "workspaceProjectionVolumes") // executor recomputes from assignment
 	metadata["runtime"], metadata["resourceSelector"] = value.Runtime, value.ResourceSelector
 	metadata["keepDisk"], metadata["mountPath"] = value.KeepDisk, value.MountPath
@@ -315,4 +391,55 @@ func byteValue(value string) (int64, error) {
 		}
 	}
 	return strconv.ParseInt(value, 10, 64)
+}
+
+func attachFlowMetadata(activity domain.Activity, source []byte, templates []scheduleTemplate) {
+
+	if source != nil {
+		activity.Metadata["bashFlowSource"] = string(source)
+	}
+	if len(templates) > 0 {
+		activity.Metadata["scheduleTemplates"] = templates
+	}
+}
+
+func restoreSettings(item *WorkflowActivity) {
+	executable := item.Command.Executable
+	if settings, ok := item.Metadata["activitySettings"].(string); ok {
+		var authored WorkflowActivity
+		if json.Unmarshal([]byte(settings), &authored) == nil {
+			item.Execution, item.Cache, item.Recovery = authored.Execution, authored.Cache, authored.Recovery
+			item.Command, item.Run = authored.Command, authored.Run
+			item.Command.Executable = executable
+			delete(item.Metadata, "activitySettings")
+		}
+	}
+}
+
+func versionPrefix(d domain.WorkflowDefinition) string {
+	if d.Version.Version > 1 && len(d.Version.Activities) > 0 && strings.HasPrefix(d.Version.Activities[0].ActivityTypeID, d.Version.ID+"-") {
+		return d.Version.ID
+	}
+	return d.ID
+}
+
+func (request Workflow) NextVersion(current domain.WorkflowDefinition) (domain.WorkflowDefinition, error) {
+	if request.Name != current.Name || request.Spec.Namespace != current.Namespace || identifier(request.Name) != current.ID {
+		return domain.WorkflowDefinition{}, fmt.Errorf("use duplicate to change workflow identity")
+	}
+	if len(request.Spec.Activities) == 0 {
+		return domain.WorkflowDefinition{}, fmt.Errorf("at least one activity is required")
+	}
+	request.revision = current.Version.Version + 1
+	return request.Domain()
+}
+
+func (request Workflow) versionIdentity(workflowID string) (int, string, string) {
+	number := max(1, request.revision)
+	versionID := fmt.Sprintf("%s-v%d", workflowID, number)
+	prefix := workflowID
+	if number > 1 {
+		prefix = versionID
+	}
+	return number, versionID, prefix
 }

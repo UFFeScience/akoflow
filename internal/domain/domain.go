@@ -307,6 +307,7 @@ const (
 	TaskQueued                  = execution.TaskQueued
 	TaskPreparing               = execution.TaskPreparing
 	TaskRunning                 = execution.TaskRunning
+	TaskSkipped                 = execution.TaskSkipped
 	TaskCompleted               = execution.TaskCompleted
 	TaskFailed                  = execution.TaskFailed
 	TaskCancelled               = execution.TaskCancelled

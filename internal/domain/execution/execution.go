@@ -37,6 +37,7 @@ const (
 	ExecutionRunFailed    ExecutionRunStatus = "failed"
 	ExecutionRunCancelled ExecutionRunStatus = "cancelled"
 
+	TaskSkipped   TaskExecutionStatus = "skipped"
 	TaskBlocked   TaskExecutionStatus = "blocked"
 	TaskReady     TaskExecutionStatus = "ready"
 	TaskQueued    TaskExecutionStatus = "queued"

@@ -1,0 +1,13 @@
+name: example-repeat
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+  - name: work
+    run: echo "work ${AKOFLOW_ITEM:-} ${AKOFLOW_PARAM_RATE:-} ${AKOFLOW_ITERATION:-}"
+  flow:
+    steps:
+    - repeat:
+        maxIterations: 3
+        steps:
+        - activity: work

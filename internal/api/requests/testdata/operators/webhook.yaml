@@ -1,0 +1,29 @@
+name: example-webhook
+spec:
+  namespace: science
+  image: bash:5.2
+  activities:
+    - name: work
+      run: echo "Preparing import"
+    - name: receive
+      run: |
+        set -eu
+        test "$AKOFLOW_WEBHOOK_JSON" = "$(cat webhook.json)"
+        echo "Webhook validated"
+    - name: finish
+      run: |
+        set -eu
+        test -s "$AKOFLOW_ROOT"/flow-files/*/webhook.json
+        echo "Received webhook.json"
+  flow:
+    steps:
+      - activity: work
+      - operator: webhook
+        id: receive-batch
+        timeout: 5m
+        webhookFields:
+          batch: string
+          count: integer
+          approved: boolean
+        activity: receive
+      - activity: finish

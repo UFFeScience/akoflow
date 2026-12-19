@@ -1005,3 +1005,17 @@ CREATE TABLE execution_schedule_occurrences (
     CHECK((outcome='launched') = (run_id IS NOT NULL))
 );
 CREATE INDEX execution_schedule_launches_idx ON execution_schedule_occurrences(schedule_id, scheduled_at DESC) WHERE run_id IS NOT NULL;
+
+-- Durable activity gates
+CREATE TABLE execution_gates (
+    execution_run_id TEXT NOT NULL REFERENCES execution_runs(id) ON DELETE CASCADE,
+    activity_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('wait','approval','event','webhook','signal')),
+    deadline_ns INTEGER NOT NULL,
+    released_ns INTEGER,
+    PRIMARY KEY(execution_run_id, activity_id)
+);
+
+-- Webhook fields
+ALTER TABLE execution_gates ADD COLUMN fields_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE execution_gates ADD COLUMN payload_json TEXT;

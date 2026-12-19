@@ -10,6 +10,8 @@ import (
 	"github.com/UFFeScience/akoflow/internal/infrastructure/database/schema"
 )
 
+const beforeWebhookFields = "e72c110caa70c1fa15dda3d8e32b3deabc0e5ad4b8095a2a10b66c9f63a1b4b7"
+const beforeExecutionGates = "6d803161e552bd72f9466143a40cd21c597a83638e8db991e14b3912a4c28be4"
 const beforeExecutionSchedules = "92f25ba449c1f16fb3db785b382940f6dff2116f8aa28dcdc0479f4a85c64730"
 
 func addExecutionSchedules(ctx context.Context, db *sql.DB) (bool, error) {
@@ -23,15 +25,22 @@ func addExecutionSchedules(ctx context.Context, db *sql.DB) (bool, error) {
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*), COALESCE(MAX(checksum), '') FROM schema_metadata").Scan(&count, &checksum); err != nil {
 		return false, nil
 	}
-	if count != 1 || checksum != beforeExecutionSchedules {
+	if count != 1 || (checksum != beforeExecutionSchedules && checksum != beforeExecutionGates && checksum != beforeWebhookFields) {
 		return false, nil
 	}
-	_, addition, found := strings.Cut(schema.SQL, "-- Recurring execution schedules\n")
+	marker := "-- Recurring execution schedules\n"
+	if checksum == beforeExecutionGates {
+		marker = "-- Durable activity gates\n"
+	}
+	if checksum == beforeWebhookFields {
+		marker = "-- Webhook fields\n"
+	}
+	_, addition, found := strings.Cut(schema.SQL, marker)
 	if !found {
-		return false, fmt.Errorf("recurring execution schedule schema is missing")
+		return false, fmt.Errorf("execution schema is missing")
 	}
 	if _, err := tx.ExecContext(ctx, addition); err != nil {
-		return false, fmt.Errorf("add recurring execution schedule schema: %w", err)
+		return false, fmt.Errorf("add execution schema: %w", err)
 	}
 	for _, table := range requiredTables() {
 		if err := requireTable(ctx, tx, table); err != nil {

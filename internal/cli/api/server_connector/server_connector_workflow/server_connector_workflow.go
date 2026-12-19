@@ -2,9 +2,12 @@ package server_connector_workflow
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
 )
 
 type Client interface {
@@ -56,6 +59,9 @@ func (w *Workflow) Create(host string, port string, base64FileContent string) er
 		return fmt.Errorf("send workflow request: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
+		return w.importDefinition(host, port, base64FileContent)
+	}
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return fmt.Errorf("workflow request failed with status %s", resp.Status)
 	}
@@ -64,5 +70,38 @@ func (w *Workflow) Create(host string, port string, base64FileContent string) er
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return fmt.Errorf("decode workflow response: %w", err)
 	}
+	return nil
+}
+
+func (w *Workflow) importDefinition(host, port, content string) error {
+	source, err := base64.StdEncoding.DecodeString(content)
+	if err != nil {
+		return fmt.Errorf("decode workflow YAML: %w", err)
+	}
+	endpoint := "http://" + net.JoinHostPort(host, port) + "/akoflow-api/workflow-definitions/import/"
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(source))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/yaml")
+	if token := os.Getenv("AKOFLOW_API_TOKEN"); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := w.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var result struct {
+		ID    string `json:"id"`
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("workflow import %s: %w", resp.Status, err)
+	}
+	if resp.StatusCode != http.StatusCreated || result.ID == "" {
+		return fmt.Errorf("workflow import %s: %s", resp.Status, result.Error)
+	}
+	fmt.Printf("Imported workflow %s. Select a plan to execute it.\n", result.ID)
 	return nil
 }

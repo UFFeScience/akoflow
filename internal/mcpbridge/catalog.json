@@ -7627,6 +7627,33 @@
                   "activityType": {
                     "type": "string"
                   },
+                  "cache": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "inputs": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "strategy": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "command": {
                     "properties": {
                       "arguments": {
@@ -7853,6 +7880,39 @@
                     },
                     "type": "array"
                   },
+                  "execution": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "retry": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "attempts": {
+                                    "type": "integer"
+                                  },
+                                  "delay": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "timeout": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "expectedOutputs": {
                     "items": {
                       "type": "string"
@@ -7861,6 +7921,17 @@
                   },
                   "image": {
                     "type": "string"
+                  },
+                  "inputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
                   },
                   "keepDisk": {
                     "type": "boolean"
@@ -7877,6 +7948,35 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "outputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "recovery": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "resourceSelector": {
                     "type": "string"
@@ -7940,6 +8040,341 @@
               },
               "type": "array"
             },
+            "flow": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blocks": {
+                      "additionalProperties": {
+                        "items": {
+                          "properties": {
+                            "activity": {
+                              "type": "string"
+                            },
+                            "cases": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "catch": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "condition": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "delay": {
+                              "type": "string"
+                            },
+                            "else": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "end": {
+                              "type": "integer"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "finally": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "if": {
+                              "anyOf": [
+                                {},
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "inputs": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "items": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "maxIterations": {
+                              "type": "integer"
+                            },
+                            "maxParallel": {
+                              "type": "integer"
+                            },
+                            "minimum": {
+                              "type": "integer"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "onSuccess": {
+                              "type": "string"
+                            },
+                            "operator": {
+                              "type": "string"
+                            },
+                            "parameters": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "repeat": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "maxIterations": {
+                                      "type": "integer"
+                                    },
+                                    "outputs": {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    "steps": {
+                                      "items": {},
+                                      "type": "array"
+                                    },
+                                    "until": {
+                                      "anyOf": [
+                                        {},
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "size": {
+                              "type": "integer"
+                            },
+                            "start": {
+                              "type": "integer"
+                            },
+                            "steps": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "stride": {
+                              "type": "integer"
+                            },
+                            "then": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "timeout": {
+                              "type": "string"
+                            },
+                            "webhookFields": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "type": "object"
+                    },
+                    "dependsOn": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "placement": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "activity": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "catch": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "condition": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "delay": {
+                            "type": "string"
+                          },
+                          "else": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "end": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "finally": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "if": {
+                            "anyOf": [
+                              {},
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inputs": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "items": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "maxIterations": {
+                            "type": "integer"
+                          },
+                          "maxParallel": {
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "integer"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "onSuccess": {
+                            "type": "string"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "maxIterations": {
+                                    "type": "integer"
+                                  },
+                                  "outputs": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "steps": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "until": {
+                                    "anyOf": [
+                                      {},
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "stride": {
+                            "type": "integer"
+                          },
+                          "then": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "timeout": {
+                            "type": "string"
+                          },
+                          "webhookFields": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "image": {
               "type": "string"
             },
@@ -7962,6 +8397,31 @@
             },
             "storageSize": {
               "type": "string"
+            },
+            "triggers": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "properties": {
+                      "cron": {
+                        "type": "string"
+                      },
+                      "overlap": {
+                        "type": "string"
+                      },
+                      "timezone": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
             }
           },
           "type": "object"
@@ -7992,6 +8452,33 @@
                   "activityType": {
                     "type": "string"
                   },
+                  "cache": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "inputs": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "strategy": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "command": {
                     "properties": {
                       "arguments": {
@@ -8218,6 +8705,39 @@
                     },
                     "type": "array"
                   },
+                  "execution": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "retry": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "attempts": {
+                                    "type": "integer"
+                                  },
+                                  "delay": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "timeout": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "expectedOutputs": {
                     "items": {
                       "type": "string"
@@ -8226,6 +8746,17 @@
                   },
                   "image": {
                     "type": "string"
+                  },
+                  "inputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
                   },
                   "keepDisk": {
                     "type": "boolean"
@@ -8242,6 +8773,35 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "outputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "recovery": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "resourceSelector": {
                     "type": "string"
@@ -8305,6 +8865,341 @@
               },
               "type": "array"
             },
+            "flow": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blocks": {
+                      "additionalProperties": {
+                        "items": {
+                          "properties": {
+                            "activity": {
+                              "type": "string"
+                            },
+                            "cases": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "catch": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "condition": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "delay": {
+                              "type": "string"
+                            },
+                            "else": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "end": {
+                              "type": "integer"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "finally": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "if": {
+                              "anyOf": [
+                                {},
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "inputs": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "items": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "maxIterations": {
+                              "type": "integer"
+                            },
+                            "maxParallel": {
+                              "type": "integer"
+                            },
+                            "minimum": {
+                              "type": "integer"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "onSuccess": {
+                              "type": "string"
+                            },
+                            "operator": {
+                              "type": "string"
+                            },
+                            "parameters": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "repeat": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "maxIterations": {
+                                      "type": "integer"
+                                    },
+                                    "outputs": {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    "steps": {
+                                      "items": {},
+                                      "type": "array"
+                                    },
+                                    "until": {
+                                      "anyOf": [
+                                        {},
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "size": {
+                              "type": "integer"
+                            },
+                            "start": {
+                              "type": "integer"
+                            },
+                            "steps": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "stride": {
+                              "type": "integer"
+                            },
+                            "then": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "timeout": {
+                              "type": "string"
+                            },
+                            "webhookFields": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "type": "object"
+                    },
+                    "dependsOn": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "placement": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "activity": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "catch": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "condition": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "delay": {
+                            "type": "string"
+                          },
+                          "else": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "end": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "finally": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "if": {
+                            "anyOf": [
+                              {},
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inputs": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "items": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "maxIterations": {
+                            "type": "integer"
+                          },
+                          "maxParallel": {
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "integer"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "onSuccess": {
+                            "type": "string"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "maxIterations": {
+                                    "type": "integer"
+                                  },
+                                  "outputs": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "steps": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "until": {
+                                    "anyOf": [
+                                      {},
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "stride": {
+                            "type": "integer"
+                          },
+                          "then": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "timeout": {
+                            "type": "string"
+                          },
+                          "webhookFields": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "image": {
               "type": "string"
             },
@@ -8327,6 +9222,31 @@
             },
             "storageSize": {
               "type": "string"
+            },
+            "triggers": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "properties": {
+                      "cron": {
+                        "type": "string"
+                      },
+                      "overlap": {
+                        "type": "string"
+                      },
+                      "timezone": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
             }
           },
           "type": "object"
@@ -9929,6 +10849,828 @@
     "description": "preview restore. GET /akoflow-api/instance-restorations/{instanceId}/preview/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "preview_workflow",
+    "method": "POST",
+    "path": "/akoflow-api/workflow-definitions/preview/",
+    "handler": "PreviewWorkflow",
+    "description": "preview workflow. POST /akoflow-api/workflow-definitions/preview/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "spec": {
+          "properties": {
+            "activities": {
+              "items": {
+                "properties": {
+                  "activityType": {
+                    "type": "string"
+                  },
+                  "cache": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "inputs": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "strategy": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "command": {
+                    "properties": {
+                      "arguments": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "entrypoint": {
+                        "type": "string"
+                      },
+                      "environment": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "executable": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "delivery": {
+                                "properties": {
+                                  "strategy": {
+                                    "type": "string"
+                                  },
+                                  "targetFormat": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "source": {
+                                "properties": {
+                                  "artifactBuildRef": {
+                                    "description": "ArtifactBuildRef identifies an immutable, server-created build\nspecification. Authored workflows never contain browser/host paths.",
+                                    "type": "string"
+                                  },
+                                  "artifactRef": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "credentialRef": {
+                                    "type": "string"
+                                  },
+                                  "environmentRef": {
+                                    "type": "string"
+                                  },
+                                  "expectedDigest": {
+                                    "type": "string"
+                                  },
+                                  "format": {
+                                    "type": "string"
+                                  },
+                                  "inspection": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "data": {
+                                            "additionalProperties": {},
+                                            "type": "object"
+                                          },
+                                          "schemaVersion": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "origin": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "build": {
+                                            "anyOf": [
+                                              {
+                                                "properties": {
+                                                  "arguments": {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  "contextArchive": {
+                                                    "contentEncoding": "base64",
+                                                    "type": "string"
+                                                  },
+                                                  "contextDigest": {
+                                                    "type": "string"
+                                                  },
+                                                  "recipeDigest": {
+                                                    "type": "string"
+                                                  },
+                                                  "recipePath": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "expectedDigest": {
+                                            "type": "string"
+                                          },
+                                          "image": {
+                                            "type": "string"
+                                          },
+                                          "platform": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "type": "string"
+                                  },
+                                  "resourceRef": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "uri": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "image": {
+                        "description": "Image is the legacy shorthand for an OCI reference or a destination path.\nNew definitions should use Executable. It is kept so existing workflow\ndefinitions remain valid while the planner resolves them.",
+                        "type": "string"
+                      },
+                      "resolvedExecutable": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "delivery": {
+                                "type": "string"
+                              },
+                              "digest": {
+                                "type": "string"
+                              },
+                              "environmentId": {
+                                "type": "string"
+                              },
+                              "format": {
+                                "type": "string"
+                              },
+                              "localPath": {
+                                "type": "string"
+                              },
+                              "materializationDone": {
+                                "type": "boolean"
+                              },
+                              "materializationId": {
+                                "type": "string"
+                              },
+                              "remotePath": {
+                                "type": "string"
+                              },
+                              "resourceId": {
+                                "type": "string"
+                              },
+                              "variantId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "workingDirectory": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "cpuLimit": {
+                    "type": "string"
+                  },
+                  "dependsOn": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "execution": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "retry": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "attempts": {
+                                    "type": "integer"
+                                  },
+                                  "delay": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "timeout": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedOutputs": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "inputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "keepDisk": {
+                    "type": "boolean"
+                  },
+                  "memoryLimit": {
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  "mountPath": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "outputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "recovery": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "resourceSelector": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  },
+                  "runtime": {
+                    "type": "string"
+                  },
+                  "simulation": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "durationSeconds": {
+                            "type": "number"
+                          },
+                          "flops": {
+                            "type": "number"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {},
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "workspaceSeedPath": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "dataDependencies": {
+              "items": {
+                "properties": {
+                  "consumerActivity": {
+                    "type": "string"
+                  },
+                  "logicalName": {
+                    "type": "string"
+                  },
+                  "producerActivity": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "flow": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blocks": {
+                      "additionalProperties": {
+                        "items": {
+                          "properties": {
+                            "activity": {
+                              "type": "string"
+                            },
+                            "cases": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "catch": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "condition": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "delay": {
+                              "type": "string"
+                            },
+                            "else": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "end": {
+                              "type": "integer"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "finally": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "if": {
+                              "anyOf": [
+                                {},
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "inputs": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "items": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "maxIterations": {
+                              "type": "integer"
+                            },
+                            "maxParallel": {
+                              "type": "integer"
+                            },
+                            "minimum": {
+                              "type": "integer"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "onSuccess": {
+                              "type": "string"
+                            },
+                            "operator": {
+                              "type": "string"
+                            },
+                            "parameters": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "repeat": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "maxIterations": {
+                                      "type": "integer"
+                                    },
+                                    "outputs": {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    "steps": {
+                                      "items": {},
+                                      "type": "array"
+                                    },
+                                    "until": {
+                                      "anyOf": [
+                                        {},
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "size": {
+                              "type": "integer"
+                            },
+                            "start": {
+                              "type": "integer"
+                            },
+                            "steps": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "stride": {
+                              "type": "integer"
+                            },
+                            "then": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "timeout": {
+                              "type": "string"
+                            },
+                            "webhookFields": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "type": "object"
+                    },
+                    "dependsOn": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "placement": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "activity": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "catch": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "condition": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "delay": {
+                            "type": "string"
+                          },
+                          "else": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "end": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "finally": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "if": {
+                            "anyOf": [
+                              {},
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inputs": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "items": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "maxIterations": {
+                            "type": "integer"
+                          },
+                          "maxParallel": {
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "integer"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "onSuccess": {
+                            "type": "string"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "maxIterations": {
+                                    "type": "integer"
+                                  },
+                                  "outputs": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "steps": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "until": {
+                                    "anyOf": [
+                                      {},
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "stride": {
+                            "type": "integer"
+                          },
+                          "then": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "timeout": {
+                            "type": "string"
+                          },
+                          "webhookFields": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "image": {
+              "type": "string"
+            },
+            "mountPath": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "storageClassName": {
+              "type": "string"
+            },
+            "storagePolicy": {
+              "properties": {
+                "type": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "storageSize": {
+              "type": "string"
+            },
+            "triggers": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "properties": {
+                      "cron": {
+                        "type": "string"
+                      },
+                      "overlap": {
+                        "type": "string"
+                      },
+                      "timezone": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "promote_storage_artifact",
     "method": "POST",
     "path": "/akoflow-api/storages/{storageId}/promote-artifact/",
@@ -10138,6 +11880,13 @@
       },
       "type": "object"
     }
+  },
+  {
+    "name": "release_execution_activity",
+    "method": "POST",
+    "path": "/akoflow-api/execution-runs/{runId}/activities/{activityId}/release/",
+    "handler": "ReleaseExecutionActivity",
+    "description": "release execution activity. POST /akoflow-api/execution-runs/{runId}/activities/{activityId}/release/. Uses the daemon API and its domain validation."
   },
   {
     "name": "replace_environment",
@@ -10767,6 +12516,828 @@
             },
             "version": {
               "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "revise_workflow",
+    "method": "POST",
+    "path": "/akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/",
+    "handler": "ReviseWorkflow",
+    "description": "revise workflow. POST /akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "spec": {
+          "properties": {
+            "activities": {
+              "items": {
+                "properties": {
+                  "activityType": {
+                    "type": "string"
+                  },
+                  "cache": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "inputs": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "strategy": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "command": {
+                    "properties": {
+                      "arguments": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "entrypoint": {
+                        "type": "string"
+                      },
+                      "environment": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "type": "object"
+                      },
+                      "executable": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "delivery": {
+                                "properties": {
+                                  "strategy": {
+                                    "type": "string"
+                                  },
+                                  "targetFormat": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "source": {
+                                "properties": {
+                                  "artifactBuildRef": {
+                                    "description": "ArtifactBuildRef identifies an immutable, server-created build\nspecification. Authored workflows never contain browser/host paths.",
+                                    "type": "string"
+                                  },
+                                  "artifactRef": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "credentialRef": {
+                                    "type": "string"
+                                  },
+                                  "environmentRef": {
+                                    "type": "string"
+                                  },
+                                  "expectedDigest": {
+                                    "type": "string"
+                                  },
+                                  "format": {
+                                    "type": "string"
+                                  },
+                                  "inspection": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "data": {
+                                            "additionalProperties": {},
+                                            "type": "object"
+                                          },
+                                          "schemaVersion": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "origin": {
+                                    "anyOf": [
+                                      {
+                                        "properties": {
+                                          "build": {
+                                            "anyOf": [
+                                              {
+                                                "properties": {
+                                                  "arguments": {
+                                                    "additionalProperties": {
+                                                      "type": "string"
+                                                    },
+                                                    "type": "object"
+                                                  },
+                                                  "contextArchive": {
+                                                    "contentEncoding": "base64",
+                                                    "type": "string"
+                                                  },
+                                                  "contextDigest": {
+                                                    "type": "string"
+                                                  },
+                                                  "recipeDigest": {
+                                                    "type": "string"
+                                                  },
+                                                  "recipePath": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "type": "object"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "expectedDigest": {
+                                            "type": "string"
+                                          },
+                                          "image": {
+                                            "type": "string"
+                                          },
+                                          "platform": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "path": {
+                                    "type": "string"
+                                  },
+                                  "reference": {
+                                    "type": "string"
+                                  },
+                                  "resourceRef": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "uri": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "image": {
+                        "description": "Image is the legacy shorthand for an OCI reference or a destination path.\nNew definitions should use Executable. It is kept so existing workflow\ndefinitions remain valid while the planner resolves them.",
+                        "type": "string"
+                      },
+                      "resolvedExecutable": {
+                        "anyOf": [
+                          {
+                            "properties": {
+                              "delivery": {
+                                "type": "string"
+                              },
+                              "digest": {
+                                "type": "string"
+                              },
+                              "environmentId": {
+                                "type": "string"
+                              },
+                              "format": {
+                                "type": "string"
+                              },
+                              "localPath": {
+                                "type": "string"
+                              },
+                              "materializationDone": {
+                                "type": "boolean"
+                              },
+                              "materializationId": {
+                                "type": "string"
+                              },
+                              "remotePath": {
+                                "type": "string"
+                              },
+                              "resourceId": {
+                                "type": "string"
+                              },
+                              "variantId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "workingDirectory": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "cpuLimit": {
+                    "type": "string"
+                  },
+                  "dependsOn": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "execution": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "retry": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "attempts": {
+                                    "type": "integer"
+                                  },
+                                  "delay": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "timeout": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "expectedOutputs": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "image": {
+                    "type": "string"
+                  },
+                  "inputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "keepDisk": {
+                    "type": "boolean"
+                  },
+                  "memoryLimit": {
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  "mountPath": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "outputs": {
+                    "additionalProperties": {
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  "recovery": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "resourceSelector": {
+                    "type": "string"
+                  },
+                  "run": {
+                    "type": "string"
+                  },
+                  "runtime": {
+                    "type": "string"
+                  },
+                  "simulation": {
+                    "anyOf": [
+                      {
+                        "properties": {
+                          "durationSeconds": {
+                            "type": "number"
+                          },
+                          "flops": {
+                            "type": "number"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {},
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "workspaceSeedPath": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "dataDependencies": {
+              "items": {
+                "properties": {
+                  "consumerActivity": {
+                    "type": "string"
+                  },
+                  "logicalName": {
+                    "type": "string"
+                  },
+                  "producerActivity": {
+                    "type": "string"
+                  },
+                  "sizeBytes": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "flow": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "blocks": {
+                      "additionalProperties": {
+                        "items": {
+                          "properties": {
+                            "activity": {
+                              "type": "string"
+                            },
+                            "cases": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "catch": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "condition": {
+                              "type": "string"
+                            },
+                            "default": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "delay": {
+                              "type": "string"
+                            },
+                            "else": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "end": {
+                              "type": "integer"
+                            },
+                            "file": {
+                              "type": "string"
+                            },
+                            "finally": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "if": {
+                              "anyOf": [
+                                {},
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "inputs": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            "items": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "maxIterations": {
+                              "type": "integer"
+                            },
+                            "maxParallel": {
+                              "type": "integer"
+                            },
+                            "minimum": {
+                              "type": "integer"
+                            },
+                            "mode": {
+                              "type": "string"
+                            },
+                            "onSuccess": {
+                              "type": "string"
+                            },
+                            "operator": {
+                              "type": "string"
+                            },
+                            "parameters": {
+                              "additionalProperties": {
+                                "items": {},
+                                "type": "array"
+                              },
+                              "type": "object"
+                            },
+                            "reference": {
+                              "type": "string"
+                            },
+                            "repeat": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "maxIterations": {
+                                      "type": "integer"
+                                    },
+                                    "outputs": {
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      },
+                                      "type": "object"
+                                    },
+                                    "steps": {
+                                      "items": {},
+                                      "type": "array"
+                                    },
+                                    "until": {
+                                      "anyOf": [
+                                        {},
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "size": {
+                              "type": "integer"
+                            },
+                            "start": {
+                              "type": "integer"
+                            },
+                            "steps": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "stride": {
+                              "type": "integer"
+                            },
+                            "then": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "timeout": {
+                              "type": "string"
+                            },
+                            "webhookFields": {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "type": "object"
+                    },
+                    "dependsOn": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "placement": {
+                      "type": "string"
+                    },
+                    "steps": {
+                      "items": {
+                        "properties": {
+                          "activity": {
+                            "type": "string"
+                          },
+                          "cases": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "catch": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "condition": {
+                            "type": "string"
+                          },
+                          "default": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "delay": {
+                            "type": "string"
+                          },
+                          "else": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "end": {
+                            "type": "integer"
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "finally": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "if": {
+                            "anyOf": [
+                              {},
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inputs": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "items": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "maxIterations": {
+                            "type": "integer"
+                          },
+                          "maxParallel": {
+                            "type": "integer"
+                          },
+                          "minimum": {
+                            "type": "integer"
+                          },
+                          "mode": {
+                            "type": "string"
+                          },
+                          "onSuccess": {
+                            "type": "string"
+                          },
+                          "operator": {
+                            "type": "string"
+                          },
+                          "parameters": {
+                            "additionalProperties": {
+                              "items": {},
+                              "type": "array"
+                            },
+                            "type": "object"
+                          },
+                          "reference": {
+                            "type": "string"
+                          },
+                          "repeat": {
+                            "anyOf": [
+                              {
+                                "properties": {
+                                  "maxIterations": {
+                                    "type": "integer"
+                                  },
+                                  "outputs": {
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "steps": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "until": {
+                                    "anyOf": [
+                                      {},
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "start": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "stride": {
+                            "type": "integer"
+                          },
+                          "then": {
+                            "items": {},
+                            "type": "array"
+                          },
+                          "timeout": {
+                            "type": "string"
+                          },
+                          "webhookFields": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "image": {
+              "type": "string"
+            },
+            "mountPath": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "storageClassName": {
+              "type": "string"
+            },
+            "storagePolicy": {
+              "properties": {
+                "type": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "storageSize": {
+              "type": "string"
+            },
+            "triggers": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "properties": {
+                      "cron": {
+                        "type": "string"
+                      },
+                      "overlap": {
+                        "type": "string"
+                      },
+                      "timezone": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
             }
           },
           "type": "object"
@@ -11527,6 +14098,9 @@
     "body": {
       "properties": {
         "command": {
+          "type": "string"
+        },
+        "shell": {
           "type": "string"
         }
       },

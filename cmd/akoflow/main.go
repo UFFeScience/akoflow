@@ -22,12 +22,20 @@ func main() {
 		return
 	}
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: akoflow <run|mcp>")
+		fmt.Fprintln(os.Stderr, "usage: akoflow <run|release|mcp>")
 		os.Exit(2)
 	}
 
 	name := os.Args[1]
 
+	if name == "release" {
+		if err := command.Release(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("Activity released")
+		return
+	}
 	command.New(name).Run()
 
 }

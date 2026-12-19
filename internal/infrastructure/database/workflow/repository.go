@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/UFFeScience/akoflow/internal/application/ports"
 	"github.com/UFFeScience/akoflow/internal/domain"
@@ -112,9 +113,7 @@ func (r *Repository) Create(ctx context.Context, definition Definition) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`INSERT INTO workflow_definitions (id, external_id, name, namespace)
-		VALUES (?, ?, ?, ?)`, definition.ID, definition.ExternalID, definition.Name,
-		definition.Namespace); err != nil {
+	if err = insertDefinition(ctx, tx, definition); err != nil {
 		return err
 	}
 	version := definition.Version
@@ -262,4 +261,21 @@ func nullableJSON(value any, encoded []byte) any {
 		return nil
 	}
 	return string(encoded)
+}
+
+func insertDefinition(ctx context.Context, tx *sql.Tx, d Definition) error {
+	if d.Version.Version <= 1 {
+		_, err := tx.ExecContext(ctx, `INSERT INTO workflow_definitions (id,external_id,name,namespace) VALUES (?,?,?,?)`, d.ID, d.ExternalID, d.Name, d.Namespace)
+		return err
+	}
+	var latest int
+	var status string
+	err := tx.QueryRowContext(ctx, `SELECT version,status FROM workflow_versions WHERE workflow_id=? ORDER BY version DESC LIMIT 1`, d.ID).Scan(&latest, &status)
+	if err != nil {
+		return err
+	}
+	if latest+1 != d.Version.Version || status == "archived" {
+		return errors.New("workflow changed or archived; reload before saving")
+	}
+	return nil
 }

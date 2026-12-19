@@ -98,7 +98,7 @@ func indexFile(path string, entry fs.DirEntry, err error) error {
 			}
 		}
 		fn, ok := decl.(*ast.FuncDecl)
-		if ok && fn.Body != nil && (strings.Contains(path, "workflow_engine_api_handler") || strings.HasSuffix(path, "httpserver.go") || strings.Contains(path, "/hubpublish/")) {
+		if ok && fn.Body != nil && (strings.Contains(path, "workflow_engine_api_handler") || strings.HasSuffix(path, "httpserver.go") || (strings.Contains(path, "/hubpublish/") && strings.HasPrefix(fn.Name.Name, "serve"))) {
 			handlers[fn.Name.Name] = definition{nil, file, pkg}
 			funcs[fn.Name.Name] = fn
 		}

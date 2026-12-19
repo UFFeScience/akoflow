@@ -101,6 +101,23 @@ func FromDomain(definition domain.WorkflowDefinition) Workflow {
 // FromDomain also serves existing stored checksums, whose document must stay stable.
 func PortableWorkflow(definition domain.WorkflowDefinition) Workflow {
 	request := FromDomain(definition)
+	if request.Spec.Flow == nil {
+		for i := range request.Spec.Activities {
+			item := &request.Spec.Activities[i]
+			// The domain stores output paths in metadata. Domain() reads the
+			// authored field when a copy or a new version is saved.
+			switch outputs := item.Metadata["expectedOutputs"].(type) {
+			case []string:
+				item.ExpectedOutputs = append([]string(nil), outputs...)
+			case []any:
+				for _, entry := range outputs {
+					if path, ok := entry.(string); ok {
+						item.ExpectedOutputs = append(item.ExpectedOutputs, path)
+					}
+				}
+			}
+		}
+	}
 	for _, activityType := range definition.Types {
 		if activityType.ID == versionPrefix(definition)+"-activity" {
 			request.Spec.Image = activityType.DefaultImage

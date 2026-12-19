@@ -27,6 +27,12 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 
 **Real execution** requires an execution runtime. Review the images and commands before starting. Each round uses native HEFT planning for the current graph and dispatches only newly added activities. AkôFlow verifies predecessor workspace manifests before reusing files across steps. Intermediate files are retained. The final plan also supports a fresh run of the complete graph.
 
+## Save a Harness for later
+
+Fill out the form, add **Experiment context** if you want to record the evaluation criteria, then choose **Save as preset** and enter a unique name. Saving a preset creates no workflow, submits no tasks and makes no inference request. A preset stores provider and model IDs. The corresponding connection stays on the daemon.
+
+Choose **Use preset** in the Harness list to review a fresh run. Check the catalog version, current model and environment before starting. Changes to a preset leave past decisions and workflows intact. If someone edits it while your form is open, reload before saving again.
+
 ## Make the next step depend on a result
 
 Choose **Built-in demo · Decide from a score**, a model, **One at a time** and **Real execution**. Keep the limits at two steps and two activities. Leave the required result empty so either outcome is allowed.
@@ -45,7 +51,7 @@ Choose the provider in the Harness form and connect it to the selected daemon. P
 | OpenRouter | Enter an API key for your OpenRouter account. |
 | OpenCode Zen | Enter a Zen API key. The model selector includes models that advertise the chat completions API. |
 
-The daemon stores connection details separately from workflow definitions. The selected model receives the goal, activity names, image references, dependencies, resource limits, available capacity, earlier decisions' activities, numeric results and remaining budget. Commands, credentials, file contents and raw logs stay out of the model request. Keep sensitive information out of names, goals and metric values. The goal appears in the run history.
+The daemon stores connection details separately from workflow definitions. The selected model receives the goal, experiment context, activity names, image references, dependencies, resource limits, available capacity, earlier decisions' activities, numeric results and remaining budget. Commands, credentials, file contents and raw logs stay out of the model request. Keep sensitive information out of names, goals, context and metric values. The goal and context appear in the run history. If the account changes while a model is running, the daemon discards its pending decision.
 
 A step allows at most three model calls to correct malformed or disallowed decisions. Hosted inference can incur charges even in compose mode. The optional compute budget compares cumulative HEFT estimates against your limit before submission. Actual resource charges can differ. The limit excludes provider fees.
 
@@ -86,3 +92,5 @@ curl --fail-with-body -sS -H "$auth" "$AKOFLOW_API_URL/harnesses/$id/" | jq
 Repeat the last request until the status changes from `running`. For simulation or execution, supply `environmentId` and change `mode` to `simulate` or `execute`. Real execution requires the reviewed `catalogVersion`. POST to `/harnesses/{runId}/cancel/` to cancel.
 
 MCP exposes `list_harnesses`, `get_harness`, `get_harness_catalog`, `list_harness_providers` and `list_harness_models`. Write access adds `start_harness` and `cancel_harness`. Supply a unique `requestId` for each new write and reuse it for retries. Configure accounts through Desktop or the dedicated provider credentials endpoint.
+
+Use `list_harnesses` to find saved presets. Read one with `get_harness_preset`, save one with `create_harness_preset`, or pass its latest revision to `update_harness_preset`. Deletion through `delete_harness_preset` requires admin confirmation and the current revision.

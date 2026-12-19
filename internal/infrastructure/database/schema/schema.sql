@@ -1028,3 +1028,14 @@ CREATE TABLE harness_runs (
     document TEXT NOT NULL
 );
 CREATE INDEX harness_runs_updated ON harness_runs(updated_ns DESC);
+
+-- Harness presets
+CREATE TABLE harness_presets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    created_ns INTEGER NOT NULL,
+    updated_ns INTEGER NOT NULL,
+    request_json TEXT NOT NULL
+);

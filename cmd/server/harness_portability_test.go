@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"testing"
@@ -114,12 +115,15 @@ func TestHarnessMCPPermissionsAndCatalog(t *testing.T) {
 			require.NoError(t, err)
 			tools[tool.Name] = tool
 		}
-		for _, name := range []string{"list_harnesses", "get_harness", "get_harness_catalog", "list_harness_providers", "list_harness_models"} {
+		for _, name := range []string{"list_harnesses", "get_harness", "get_harness_catalog", "list_harness_providers", "list_harness_models", "get_harness_preset"} {
 			require.Contains(t, tools, name)
 			require.True(t, tools[name].Annotations.ReadOnlyHint)
 		}
 		require.Equal(t, p == mcpbridge.Write, tools["start_harness"] != nil)
 		require.Equal(t, p == mcpbridge.Write, tools["cancel_harness"] != nil)
+		require.Equal(t, p == mcpbridge.Write, tools["create_harness_preset"] != nil)
+		require.Equal(t, p == mcpbridge.Write, tools["update_harness_preset"] != nil)
+		require.NotContains(t, tools, "delete_harness_preset", "removing a saved preset requires admin confirmation")
 		require.NotContains(t, tools, "connect_harness_provider")
 		require.NotContains(t, tools, "disconnect_harness_provider")
 		result, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_harness_catalog", Arguments: map[string]any{"path": map[string]string{"workflowId": "builtin.demo"}}})
@@ -163,4 +167,40 @@ func TestHarnessTrialsExample(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHarnessMCPWriteReplay(t *testing.T) {
+	api := newHarnessTestAPI(t, t.TempDir(), "")
+	s := harnessMCPSession(t, api, mcpbridge.Write)
+	req := harnessDemo()
+	req.Mode, req.EnvironmentID = "compose", ""
+	req.Context = "Use the same dataset in each branch"
+	input := harness.PresetInput{Name: "MCP study", Request: req}
+	write := func(tool, key string, body any) string {
+		t.Helper()
+		result, err := s.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: map[string]any{"requestId": key, "body": body}})
+		require.NoError(t, err)
+		require.False(t, result.IsError, "%s", result.Content[0].(*mcp.TextContent).Text)
+		raw, err := json.Marshal(result.StructuredContent)
+		require.NoError(t, err)
+		var record struct{ Data struct{ ID string } }
+		require.NoError(t, json.Unmarshal(raw, &record))
+		require.NotEmpty(t, record.Data.ID)
+		return record.Data.ID
+	}
+	saved := write("create_harness_preset", "preset-1", input)
+	require.Equal(t, saved, write("create_harness_preset", "preset-1", input))
+	var preset harness.Preset
+	api.call(t, "GET", "harness-presets/"+saved+"/", nil, 200, &preset)
+	require.Equal(t, req.Context, preset.Request.Context)
+	if os.Getenv("AKOFLOW_TEST_HARNESS_IMAGE") == "" {
+		return
+	}
+	id := write("start_harness", "study-1", preset.Request)
+	require.Equal(t, id, write("start_harness", "study-1", preset.Request))
+	run := api.await(t, "harnesses/"+id+"/", "completed")
+	require.Len(t, run.Steps, 3)
+	var index struct{ Runs []harness.Run }
+	api.call(t, "GET", "harnesses/", nil, 200, &index)
+	require.Len(t, index.Runs, 1)
 }

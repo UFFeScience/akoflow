@@ -20,24 +20,38 @@ func Profiles() []Profile {
 }
 
 type Request struct {
+	// Optional non-sensitive experimental context and result criteria sent to the selected model.
+	Context string `json:"context,omitempty"`
 	// Optional cumulative HEFT cost limit in environment cost units, excluding model use.
 	MaxEstimatedCost *float64 `json:"maxEstimatedCost,omitempty"`
 	// An optional required output activity. Completion requires this template to have succeeded.
 	RequiredActivity string `json:"requiredActivity,omitempty"`
 	// Maximum instances of any one template across all steps. Defaults to one.
-	MaxPerTemplate int      `json:"maxPerTemplate,omitempty"`
-	CatalogVersion string   `json:"catalogVersion,omitempty"`
-	ProfileID      string   `json:"profileId"`
-	Goal           string   `json:"goal"`
-	Provider       string   `json:"provider"`
-	Model          string   `json:"model,omitempty"`
-	WorkflowID     string   `json:"workflowId"`
-	Activities     []string `json:"activities"`
-	EnvironmentID  string   `json:"environmentId,omitempty"`
-	Mode           string   `json:"mode"`
-	MaxSteps       int      `json:"maxSteps"`
-	MaxActivities  int      `json:"maxActivities"`
-	TimeoutMinutes int      `json:"timeoutMinutes"`
+	MaxPerTemplate int `json:"maxPerTemplate,omitempty"`
+	// Version from get_harness_catalog. Review activity commands and supply this version before real execution.
+	CatalogVersion string `json:"catalogVersion,omitempty"`
+	// One of balanced, cautious (one logical activity per step) or parallel.
+	ProfileID string `json:"profileId"`
+	// Objective, up to 4096 bytes. Do not include secrets.
+	Goal string `json:"goal"`
+	// builtin for a fixed dependency order, or an already connected ollama, opencode or openrouter account.
+	Provider string `json:"provider"`
+	// Choose an ID from list_harness_models. Omit for builtin.
+	Model string `json:"model,omitempty"`
+	// Active workflow ID or builtin.demo or builtin.decision.
+	WorkflowID string `json:"workflowId"`
+	// Approved template names from get_harness_catalog, including all prerequisites.
+	Activities []string `json:"activities"`
+	// Environment with a compatible runtime. Required for simulation or execution.
+	EnvironmentID string `json:"environmentId,omitempty"`
+	// compose saves workflow versions, simulate estimates performance, execute starts real activities.
+	Mode string `json:"mode"`
+	// Decision limit from 1 to 32.
+	MaxSteps int `json:"maxSteps"`
+	// Total activity limit from 1 to 100, including expanded Flow work.
+	MaxActivities int `json:"maxActivities"`
+	// Wall time limit from 1 to 1440 minutes.
+	TimeoutMinutes int `json:"timeoutMinutes"`
 }
 
 type Run struct {
@@ -112,6 +126,7 @@ type History struct {
 }
 
 type State struct {
+	Context           string     `json:"context,omitempty"`
 	EstimatedCostLeft *float64   `json:"estimatedCostLeft,omitempty"`
 	RequiredPath      []string   `json:"requiredPath,omitempty"`
 	RequiredActivity  string     `json:"requiredActivity,omitempty"`
@@ -129,6 +144,7 @@ type State struct {
 }
 
 type Journal interface {
+	Presets
 	Save(context.Context, Run) error
 	Load(context.Context, string) (Run, error)
 	List(context.Context) ([]Run, error)

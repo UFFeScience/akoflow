@@ -316,12 +316,14 @@ func TestHarnessAPIModelDecisions(t *testing.T) {
 	request := harness.Request{
 		Provider: "ollama", Model: "local-chat", WorkflowID: "demo", CatalogVersion: catalog.Version, ProfileID: "parallel",
 		Goal: "Run two trials.", Mode: "compose", Activities: []string{"train", "collect"}, RequiredActivity: "collect",
+		Context:  "Use independent seeds.",
 		MaxSteps: 2, MaxActivities: 3, MaxPerTemplate: 2, TimeoutMinutes: 2,
 	}
 	final := api.await(t, api.start(t, request), "completed")
 	require.Len(t, prompts, 3)
 	first, correction, last := <-prompts, <-prompts, <-prompts
 	require.NotContains(t, first+correction+last, "PRIVATE_AUTHOR_COMMAND")
+	require.Contains(t, first, "Use independent seeds.")
 	require.Contains(t, correction, "correction")
 	require.Contains(t, last, "train-2")
 	require.Len(t, final.Steps, 2)
@@ -333,6 +335,14 @@ func TestHarnessAPIModelDecisions(t *testing.T) {
 	require.Contains(t, saved, "PRIVATE_AUTHOR_COMMAND")
 	require.Equal(t, 2, workflow.Version.Version)
 	require.Len(t, workflow.Version.Activities, 3)
+	var copy domain.WorkflowDefinition
+	api.call(t, "POST", "workflow-definition-actions/duplicate/"+final.WorkflowID+"/", map[string]string{"name": "independent trials"}, 201, &copy)
+	require.Len(t, copy.Version.Activities, 3)
+	for _, node := range copy.Version.Activities {
+		if node.Name != "collect" {
+			require.Equal(t, []any{"metrics"}, node.Metadata["expectedOutputs"])
+		}
+	}
 	for _, a := range workflow.Version.Activities {
 		if a.Name == "collect" {
 			continue

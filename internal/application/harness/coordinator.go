@@ -145,6 +145,7 @@ func (r *Run) execute(ctx context.Context, p Profile, t Task, save func() error)
 	}
 	defer agent.Close()
 	s := State{
+		Context:          r.Request.Context,
 		RequiredActivity: r.Request.RequiredActivity, Goal: r.Request.Goal, Profile: p, Mode: r.Request.Mode, Catalog: t.Catalog,
 		StepsLeft: r.Request.MaxSteps, ActivitiesLeft: r.Request.MaxActivities, MaxPerTemplate: r.Request.MaxPerTemplate, History: []History{},
 	}

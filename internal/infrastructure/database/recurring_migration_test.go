@@ -133,3 +133,34 @@ func TestHarnessMigrationKeepsPreviousSchema(t *testing.T) {
 		t.Fatal("expected an empty run journal", err)
 	}
 }
+
+func TestHarnessPresetMigrationPreservesHistory(t *testing.T) {
+	ctx := t.Context()
+	previous, _, ok := strings.Cut(schema.SQL, "\n-- Harness presets\n")
+	if !ok || fmt.Sprintf("%x", sha256.Sum256([]byte(previous))) != beforeHarnessPresets {
+		t.Fatal("unexpected preset migration baseline")
+	}
+	db, err := Open(t.TempDir() + "/before-presets.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec(previous); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO schema_metadata(checksum,applied_at) VALUES(?,CURRENT_TIMESTAMP)", beforeHarnessPresets); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec("INSERT INTO harness_runs(id,status,updated_ns,document) VALUES('experiment','completed',1,'{}')"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = Bootstrap(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var runs, presets int
+	if err = db.QueryRow("SELECT (SELECT COUNT(*) FROM harness_runs WHERE id='experiment'),(SELECT COUNT(*) FROM harness_presets)").Scan(&runs, &presets); err != nil || runs != 1 || presets != 0 {
+		t.Fatalf("unexpected history or presets after migration: %d %d %v", runs, presets, err)
+	}
+}

@@ -21,6 +21,8 @@ func (r Request) Validate() (Profile, error) {
 		return selected, fmt.Errorf("unknown harness profile")
 	case strings.TrimSpace(r.Goal) == "" || len(r.Goal) > 4096:
 		return selected, fmt.Errorf("enter a goal of up to 4096 bytes")
+	case len(r.Context) > 4096:
+		return selected, fmt.Errorf("enter up to 4096 bytes of context")
 	case !slices.Contains([]string{"compose", "execute", "simulate"}, r.Mode):
 		return selected, fmt.Errorf("choose compose, execute or simulate")
 	case r.Mode != "compose" && r.EnvironmentID == "":

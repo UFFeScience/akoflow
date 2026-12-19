@@ -39,7 +39,12 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "runs": runs})
+	presets, err := h.harnesses.ListPresets(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs})
 }
 
 func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {

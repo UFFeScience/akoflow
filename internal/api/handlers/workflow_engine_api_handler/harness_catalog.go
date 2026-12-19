@@ -160,16 +160,6 @@ func (c harnessCatalog) workflow(run *harness.Run) requests.Workflow {
 		for _, node := range step.Activities {
 			a := templates[node.Template]
 			a.Name = node.Name
-			switch outputs := a.Metadata["expectedOutputs"].(type) {
-			case []string:
-				a.ExpectedOutputs = outputs
-			case []any:
-				for _, item := range outputs {
-					if value, ok := item.(string); ok {
-						a.ExpectedOutputs = append(a.ExpectedOutputs, value)
-					}
-				}
-			}
 			occurrences[node.Template]++
 			a.Metadata = maps.Clone(a.Metadata)
 			if a.Metadata == nil {

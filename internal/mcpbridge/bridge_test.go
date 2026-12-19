@@ -371,3 +371,25 @@ func TestLargeIntegersSurviveDaemonResponsesAndReceiptReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowCatalogReportsActivitiesStacksAndOccurrences(t *testing.T) {
+	bridge := testBridge(t, Read, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/akoflow-api/workflow-definitions/" || r.URL.Query().Get("view") != "catalog" {
+			t.Errorf("unexpected catalog request %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `[{"logicalActivityCount":3,"repeatedActivityCount":1,"activityCount":12}]`)
+	})
+	result := callTool(t, testSession(t, bridge), "list_workflows", map[string]any{
+		"query": map[string]string{"view": "catalog"},
+	})
+	data, err := json.Marshal(result.StructuredContent)
+	var catalog struct{ Data []map[string]int }
+	if err != nil || result.IsError || json.Unmarshal(data, &catalog) != nil || len(catalog.Data) != 1 {
+		t.Fatalf("expected one catalog row, got %s (%v)", data, err)
+	}
+	row := catalog.Data[0]
+	if row["logicalActivityCount"] != 3 || row["repeatedActivityCount"] != 1 || row["activityCount"] != 12 {
+		t.Fatalf("inconsistent activity counts: %v", row)
+	}
+}

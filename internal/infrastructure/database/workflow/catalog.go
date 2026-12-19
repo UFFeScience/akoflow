@@ -25,7 +25,22 @@ func (r *Repository) ListCatalog(ctx context.Context) ([]domain.WorkflowCatalogE
 func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowCatalogEntry, error) {
 	rows, err := r.db.QueryContext(ctx, `WITH latest AS (`+latestVersions+`),
 	plan_counts AS (SELECT workflow_version_id, COUNT(*) AS count FROM schedule_plans GROUP BY workflow_version_id),
-	activity_counts AS (SELECT workflow_version_id, COUNT(*) AS count FROM activity_definitions GROUP BY workflow_version_id),
+	activity_rows AS (
+		SELECT workflow_version_id, CASE
+			WHEN metadata NOT LIKE '%"flowIteration"%' OR NOT json_valid(metadata) THEN 0
+			WHEN COALESCE(json_extract(metadata,'$.flowActivity'),'')='' THEN 0
+			ELSE COALESCE(CAST(json_extract(metadata,'$.flowIteration') AS INTEGER),0)
+		END AS iteration
+		FROM activity_definitions JOIN latest ON latest.id=workflow_version_id
+	),
+	-- Each planned call emits iteration 1. Iteration 2 marks a stack, even
+	-- when different calls reuse the same script within a cycle.
+	activity_counts AS (
+		SELECT workflow_version_id, COUNT(*) AS count,
+			SUM(CASE WHEN iteration<=1 THEN 1 ELSE 0 END) AS logical_count,
+			SUM(CASE WHEN iteration=2 THEN 1 ELSE 0 END) AS repeated_count
+		FROM activity_rows GROUP BY workflow_version_id
+	),
 	run_counts AS (
 		SELECT p.workflow_version_id, COUNT(*) AS count,
 			SUM(CASE WHEN e.status='completed' THEN 1 ELSE 0 END) AS completed,
@@ -34,7 +49,8 @@ func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowC
 		GROUP BY p.workflow_version_id
 	)
 	SELECT w.id, w.external_id, w.name, w.namespace, v.id, v.version, v.definition_hash,
-		COALESCE(a.count,0), COALESCE(p.count,0), COALESCE(e.count,0),
+		COALESCE(a.count,0), COALESCE(a.logical_count,0), COALESCE(a.repeated_count,0),
+		COALESCE(p.count,0), COALESCE(e.count,0),
 		COALESCE(e.completed,0), COALESCE(e.cost,0), v.status='archived'
 	FROM workflow_definitions w JOIN latest v ON v.workflow_id=w.id
 	LEFT JOIN activity_counts a ON a.workflow_version_id=v.id
@@ -49,7 +65,8 @@ func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowC
 		var entry domain.WorkflowCatalogEntry
 		if err := rows.Scan(&entry.ID, &entry.ExternalID, &entry.Name, &entry.Namespace,
 			&entry.Version.ID, &entry.Version.Version, &entry.Version.DefinitionHash,
-			&entry.ActivityCount, &entry.PlanCount, &entry.RunCount,
+			&entry.ActivityCount, &entry.LogicalActivityCount, &entry.RepeatedActivityCount,
+			&entry.PlanCount, &entry.RunCount,
 			&entry.CompletedRunCount, &entry.ObservedCost, &entry.Archived); err != nil {
 			rows.Close()
 			return nil, err

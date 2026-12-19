@@ -40,3 +40,51 @@ func TestCatalogCountsAllRunsButReturnsThreeHeadersForLatestVersion(t *testing.T
 		t.Fatalf("incorrect catalog summary: %+v", e)
 	}
 }
+
+func TestCatalogDistinguishesLogicalActivitiesAndOccurrences(t *testing.T) {
+	r := setupRepository(t)
+	ctx := context.Background()
+	for _, statement := range []string{
+		`INSERT INTO workflow_definitions(id,external_id,name) VALUES ('w','w','Mixed'),('legacy','legacy','Legacy')`,
+		`INSERT INTO workflow_versions(id,workflow_id,version,definition_hash) VALUES ('v1','w',1,'1'),('v2','w',2,'2'),('dag','legacy',1,'dag')`,
+		`INSERT INTO activity_types(id,name) VALUES('t','task')`,
+	} {
+		if _, err := r.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert := func(version, id, meta string) {
+		t.Helper()
+		if _, err := r.db.Exec(`INSERT INTO activity_definitions
+    (id,workflow_version_id,activity_type_id,external_id,name,kind,capabilities,command_spec,resource_requirements,policy,metadata)
+    VALUES(?,?,'t',?,?,'task','[]','{}','{}','{}',?)`, id, version, id, id, meta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("v1", "old", `{}`)
+	insert("dag", "single", `{"flowIteration":2}`)
+	insert("v2", "start", `{}`)
+	insert("v2", "end", `{"flowActivity":"end","flowIteration":0}`)
+	for i := 1; i <= 10; i++ {
+		insert("v2", fmt.Sprintf("work-%d", i), fmt.Sprintf(`{"flowActivity":"work","flowIteration":%d}`, i))
+	}
+	check := func(total, logical, repeated int) {
+		t.Helper()
+		rows, err := r.ListCatalog(ctx)
+		if err != nil || len(rows) != 2 {
+			t.Fatal(err, rows)
+		}
+		old, entry := rows[0], rows[1]
+		if old.ActivityCount != 1 || old.LogicalActivityCount != 1 || old.RepeatedActivityCount != 0 {
+			t.Fatal(old)
+		}
+		if entry.ActivityCount != total || entry.LogicalActivityCount != logical || entry.RepeatedActivityCount != repeated {
+			t.Fatal(entry)
+		}
+	}
+	check(12, 3, 1)
+	for i := 1; i <= 3; i++ {
+		insert("v2", fmt.Sprintf("other-%d", i), fmt.Sprintf(`{"flowActivity":"work","flowIteration":%d}`, i))
+	}
+	check(15, 4, 2)
+}

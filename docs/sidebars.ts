@@ -116,6 +116,7 @@ const sidebars: SidebarsConfig = {
           items: [
             "guides/workflows/definitions",
             "guides/workflows/operators",
+            "guides/workflows/harnesses",
             "guides/workflows/planning",
             "guides/workflows/executions",
           ],

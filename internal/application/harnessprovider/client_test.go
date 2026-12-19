@@ -91,7 +91,7 @@ func account(t *testing.T, id, modelsURL, chatURL string) {
 	if _, err := client.Models(ctx, id); !errors.Is(err, ErrNotConnected) {
 		t.Fatal(err)
 	}
-	if _, err := client.Complete(ctx, id, "a", "system", "prompt"); !errors.Is(err, ErrNotConnected) {
+	if _, err := client.BindModel(ctx, id, "a"); !errors.Is(err, ErrNotConnected) {
 		t.Fatal(err)
 	}
 	want := []string{"a", "z"}
@@ -114,7 +114,11 @@ func account(t *testing.T, id, modelsURL, chatURL string) {
 	if id == OpenRouter && validations != 2 {
 		t.Fatalf("expected authenticated account checks: %d", validations)
 	}
-	if got, err := client.Complete(ctx, id, "a", "system", "prompt"); err != nil || got != `{"done":true}` {
+	complete, err := client.BindModel(ctx, id, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := complete(ctx, "system", "prompt"); err != nil || got != `{"done":true}` {
 		t.Fatalf("chat returned %q %v", got, err)
 	}
 	if err := client.Disconnect(id); err != nil || len(s) != 0 {
@@ -171,7 +175,11 @@ func TestOllama(t *testing.T) {
 	if models, err := restarted.Models(ctx, Ollama); err != nil || !slices.Equal(models, []string{"a"}) {
 		t.Fatalf("models %v %v", models, err)
 	}
-	if result, err := restarted.Complete(ctx, Ollama, "a", "system", "prompt"); err != nil || result != `{"done":true}` {
+	complete, err := restarted.BindModel(ctx, Ollama, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := complete(ctx, "system", "prompt"); err != nil || result != `{"done":true}` {
 		t.Fatalf("chat: %v %v", result, err)
 	}
 }
@@ -203,7 +211,7 @@ func TestRejectUnexpectedAddressesAndCredentials(t *testing.T) {
 	if err := client.Disconnect("../ollama"); !errors.Is(err, ErrUnknownProvider) {
 		t.Fatal(err)
 	}
-	if _, err := client.Complete(t.Context(), OpenRouter, "", "", ""); err == nil {
+	if _, err := client.BindModel(t.Context(), OpenRouter, ""); err == nil {
 		t.Fatal("missing model accepted")
 	}
 	t.Setenv("AKOFLOW_OLLAMA_URL", "http://key@example.org")
@@ -216,6 +224,13 @@ func TestInvalidProviderResponses(t *testing.T) {
 	ctx := t.Context()
 	s := store{OpenCode: goodKey}
 	client := New(s)
+	client.http.Transport = mockTransport(func(*http.Request) (*http.Response, error) {
+		return response(200, goodModels), nil
+	})
+	complete, err := client.BindModel(ctx, OpenCode, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		code int
 		body string
@@ -225,7 +240,7 @@ func TestInvalidProviderResponses(t *testing.T) {
 		{200, `{"choices":[{"finish_reason":"length"}]}`},
 	} {
 		client.http.Transport = mockTransport(func(*http.Request) (*http.Response, error) { return response(test.code, test.body), nil })
-		if _, err := client.Complete(ctx, OpenCode, "a", "s", "p"); err == nil || strings.Contains(err.Error(), goodKey) {
+		if _, err := complete(ctx, "s", "p"); err == nil || strings.Contains(err.Error(), goodKey) {
 			t.Errorf("invalid completion error %v", err)
 		}
 		for _, id := range []string{OpenCode, OpenRouter, Ollama} {
@@ -260,6 +275,9 @@ func TestTransportAndCancellation(t *testing.T) {
 	if _, err := client.Models(t.Context(), OpenCode); err == nil || strings.Contains(err.Error(), goodKey) {
 		t.Fatal("unsafe transport error")
 	}
+	if bound, err := client.BindModel(t.Context(), OpenCode, "a"); bound != nil || err == nil || strings.Contains(err.Error(), goodKey) {
+		t.Fatal("failed discovery must not bind a model or expose the key")
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := client.Models(ctx, OpenCode); !errors.Is(err, context.Canceled) {
@@ -292,7 +310,7 @@ func TestOpenCodeFiltersIncompatibleModels(t *testing.T) {
 	}
 }
 
-func TestValidateModel(t *testing.T) {
+func TestBindModelChecksCompatibility(t *testing.T) {
 	client := New(store{OpenCode: goodKey})
 	client.http.Transport = mockTransport(func(req *http.Request) (*http.Response, error) {
 		if req.Method != "GET" || req.URL.Path != "/inference/v1/models" {
@@ -304,15 +322,15 @@ func TestValidateModel(t *testing.T) {
 			{"id":"missing"}
 		]}`), nil
 	})
-	if err := client.ValidateModel(t.Context(), OpenCode, "chat"); err != nil {
+	if _, err := client.BindModel(t.Context(), OpenCode, "chat"); err != nil {
 		t.Fatal(err)
 	}
 	for _, invalid := range []string{"", "other", "missing", "unknown"} {
-		if err := client.ValidateModel(t.Context(), OpenCode, invalid); err == nil {
+		if _, err := client.BindModel(t.Context(), OpenCode, invalid); err == nil {
 			t.Fatalf("accepted %q", invalid)
 		}
 	}
-	if err := client.ValidateModel(t.Context(), Ollama, "chat"); !errors.Is(err, ErrNotConnected) {
+	if _, err := client.BindModel(t.Context(), Ollama, "chat"); !errors.Is(err, ErrNotConnected) {
 		t.Fatal(err)
 	}
 }

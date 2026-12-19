@@ -72,14 +72,7 @@ type message struct {
 	Content string `json:"content"`
 }
 
-func (c *Client) Complete(ctx context.Context, provider, model, system, prompt string) (string, error) {
-	if !validValue(model, 256) {
-		return "", errors.New("a chat model identifier is required")
-	}
-	conn, err := c.load(provider)
-	if err != nil {
-		return "", err
-	}
+func (c *Client) complete(ctx context.Context, conn connection, model, system, prompt string) (string, error) {
 	path := "/chat/completions"
 	payload := map[string]any{
 		"model":      model,
@@ -87,7 +80,7 @@ func (c *Client) Complete(ctx context.Context, provider, model, system, prompt s
 		"stream":     false,
 		"max_tokens": 4096,
 	}
-	switch provider {
+	switch conn.ID {
 	case OpenCode:
 		path = "/openai/v1/chat/completions"
 	case Ollama:
@@ -172,20 +165,4 @@ func providerError(name string, status int) error {
 	default:
 		return fmt.Errorf("%s request failed (HTTP %d)", name, status)
 	}
-}
-
-// ValidateModel checks the live account rather than trusting an identifier
-// from a stale editor, an imported configuration, or an external client.
-func (c *Client) ValidateModel(ctx context.Context, provider, model string) error {
-	if !validValue(model, 256) {
-		return errors.New("a chat model identifier is required")
-	}
-	ids, err := c.Models(ctx, provider)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(ids, model) {
-		return errors.New("select a compatible model available on the connected account")
-	}
-	return nil
 }

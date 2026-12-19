@@ -1,0 +1,239 @@
+package workflow_engine_api_handler
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/UFFeScience/akoflow/internal/api/requests"
+	applicationexecution "github.com/UFFeScience/akoflow/internal/application/execution"
+	executioncontrol "github.com/UFFeScience/akoflow/internal/controlplane/execution"
+	"github.com/UFFeScience/akoflow/internal/domain"
+	domainexecution "github.com/UFFeScience/akoflow/internal/domain/execution"
+	"github.com/google/uuid"
+)
+
+// HarnessBatch materializes the cumulative graph as a new native version.
+// Only the daemon supplies PriorRuns, keyed by the already executed activity name.
+type HarnessBatch struct {
+	Step          int
+	WorkflowID    string
+	Workflow      requests.Workflow
+	PriorRuns     map[string]string
+	EnvironmentID string
+	Mode          string
+}
+
+func (h *Handler) harnessDefinition(ctx context.Context, wf requests.Workflow, workflowID string, step int) (domain.WorkflowDefinition, error) {
+	if step == 1 && workflowID == "" {
+		return wf.Domain()
+	}
+	if step < 2 || workflowID == "" {
+		return domain.WorkflowDefinition{}, fmt.Errorf("missing base workflow for step %d", step)
+	}
+	base, err := h.workflows.Find(ctx, workflowID)
+	if err != nil {
+		return domain.WorkflowDefinition{}, err
+	}
+	if base == nil || base.Archived || base.Version.Archived || base.Version.Version != step-1 {
+		return domain.WorkflowDefinition{}, fmt.Errorf("the generated workflow changed or was archived during the harness run")
+	}
+	return wf.NextVersion(*base)
+}
+
+type HarnessBatchResult struct {
+	WorkflowID  string
+	PlanID      string
+	RunID       string
+	Tasks       []domain.TaskExecution
+	Observation string
+}
+
+func (h *Handler) ExecuteHarnessBatch(ctx context.Context, batch HarnessBatch, submitted func(string)) (HarnessBatchResult, error) {
+	var result HarnessBatchResult
+	if h.readOnly {
+		return result, fmt.Errorf("read-only instances cannot execute harness batches")
+	}
+	store, ok := h.executionCommands.(ExecutionSubmissionStore)
+	if !ok || h.queue == nil || h.executions == nil || h.workflows == nil || h.planning == nil || h.planningStore == nil {
+		return result, fmt.Errorf("native planning and execution are unavailable")
+	}
+	definition, err := h.harnessDefinition(ctx, batch.Workflow, batch.WorkflowID, batch.Step)
+	if err != nil {
+		return result, err
+	}
+	ids, mode, err := harnessActivities(definition.Version, batch)
+	if err != nil {
+		return result, err
+	}
+	full, err := h.harnessEnvironment(ctx, batch.EnvironmentID)
+	if err != nil {
+		return result, err
+	}
+	full.Workflow = definition.Version
+	if err := h.workflows.Create(ctx, definition); err != nil {
+		return result, err
+	}
+	result.WorkflowID = definition.ID
+	plan, err := h.planHarnessBatch(ctx, full)
+	if err != nil {
+		return result, err
+	}
+	full.Plan = *plan
+	result.PlanID = plan.ID
+	run, err := executioncontrol.ProjectExecutionSubset(full, "harness-batch-"+uuid.NewString(), mode, ids)
+	if err != nil {
+		return result, err
+	}
+	run.Run.Title = fmt.Sprintf("%s · Step %d", definition.Name, batch.Step)
+	if len(ids) == len(full.Workflow.Activities) {
+		run.Plan.LifecycleActions = plan.LifecycleActions
+	} else {
+		projectHarnessEstimates(&run.Plan, run.Resources)
+	}
+	if mode == domain.ExecutionModeReal {
+		resolveDirectOCIImages(&run.Workflow)
+		run.FileRetention = &domainexecution.FileRetention{Mode: "all"}
+		run.HarnessInputs, err = h.harnessRecordedInputs(ctx, full.Workflow, ids, batch.PriorRuns)
+		if err != nil {
+			return result, err
+		}
+	}
+	job, err := applicationexecution.NewExecutionJob(run, "execution-run:"+run.Run.ID, time.Now().UTC())
+	if err != nil {
+		return result, err
+	}
+	if _, err := store.SubmitRun(ctx, run.Run, job); err != nil {
+		return result, err
+	}
+	result.RunID = run.Run.ID
+	if submitted != nil {
+		submitted(result.RunID)
+	}
+	err = h.observeHarnessRun(ctx, run.Workflow, &result)
+	return result, err
+}
+
+func harnessActivities(workflow domain.WorkflowVersion, batch HarnessBatch) ([]string, domain.ExecutionMode, error) {
+	mode := domain.ExecutionModeReal
+	switch batch.Mode {
+	case "simulate":
+		mode = domain.ExecutionModeSimulation
+	case "execute":
+	default:
+		return nil, "", fmt.Errorf("invalid harness mode")
+	}
+	ids := []string{}
+	seen := map[string]bool{}
+	for _, a := range workflow.Activities {
+		if seen[a.ID] {
+			return nil, "", fmt.Errorf("activity %q has a duplicate identifier", a.Name)
+		}
+		seen[a.ID] = true
+		if prior, done := batch.PriorRuns[a.Name]; done {
+			if prior == "" {
+				return nil, "", fmt.Errorf("missing run for completed activity %q", a.Name)
+			}
+			continue
+		}
+		if mode == domain.ExecutionModeReal && !a.Supports(domain.ActivityCapabilityReal) {
+			return nil, "", fmt.Errorf("activity %q requires an executable for real execution", a.Name)
+		}
+		ids = append(ids, a.ID)
+	}
+	if len(ids) == 0 || len(ids)+len(batch.PriorRuns) != len(workflow.Activities) {
+		return nil, "", fmt.Errorf("a batch must preserve prior activities and add at least one activity")
+	}
+	return ids, mode, nil
+}
+
+func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.WorkflowVersion, result *HarnessBatchResult) error {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		run, err := h.executions.FindRun(ctx, result.RunID)
+		if ctx.Err() != nil {
+			return h.cancelHarnessRun(ctx, result.RunID)
+		}
+		if err != nil {
+			return err
+		}
+		if run == nil {
+			return fmt.Errorf("submitted execution is missing")
+		}
+		switch run.Status {
+		case domain.ExecutionRunCompleted:
+			result.Tasks, err = h.executions.ListTasks(ctx, run.ID)
+			if err != nil {
+				return err
+			}
+			var handles []domain.ActivityHandle
+			if run.Mode == domain.ExecutionModeReal {
+				handles, err = h.processHandles(ctx, run.ID)
+				if err != nil {
+					return err
+				}
+			}
+			result.Observation = harnessObservation(*run, workflow, handles)
+			return nil
+		case domain.ExecutionRunCancelled, domain.ExecutionRunFailed:
+			return fmt.Errorf("native execution %s %s, see execution details", run.ID, run.Status)
+		}
+		select {
+		case <-ctx.Done():
+			return h.cancelHarnessRun(ctx, result.RunID)
+		case <-ticker.C:
+		}
+	}
+}
+
+func (h *Handler) cancelHarnessRun(ctx context.Context, id string) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	tasks, _ := h.executions.ListTasks(cleanup, id)
+	if _, err := h.stopExecution(cleanup, id, tasks, "Harness stopped"); err != nil {
+		return fmt.Errorf("could not cancel native execution %s: %w", id, err)
+	}
+	return ctx.Err()
+}
+
+// Only explicitly marked numeric metrics may leave the daemon. Activity output,
+// stderr, paths, handle metadata and arbitrary metric names stay on the runner.
+func harnessObservation(run domain.ExecutionRun, workflow domain.WorkflowVersion, handles []domain.ActivityHandle) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "mode=%s completed=%d seconds=%.4g cost=%.4g", run.Mode, len(workflow.Activities), run.MakespanSeconds, run.Cost)
+	ordinals := map[string]int{}
+	for i, a := range workflow.Activities {
+		ordinals[a.ID] = i + 1
+	}
+	for _, handle := range handles {
+		index := ordinals[handle.ActivityID]
+		if index == 0 || handle.RunID != run.ID || handle.Status != domain.HandleCompleted {
+			continue
+		}
+		for line := range strings.SplitSeq(handle.Log, "\n") {
+			line, ok := strings.CutPrefix(strings.TrimSpace(line), "AKOFLOW_METRIC ")
+			if !ok || len(line) > 64 {
+				continue
+			}
+			key, raw, ok := strings.Cut(line, "=")
+			if !ok {
+				continue
+			}
+			switch key {
+			case "score", "accuracy", "f1", "loss", "precision", "recall", "error", "mean", "stddev", "count", "quality", "value":
+				value, err := strconv.ParseFloat(raw, 64)
+				if err == nil && !math.IsInf(value, 0) && !math.IsNaN(value) {
+					fmt.Fprintf(&out, " activity[%d].%s=%.8g", index, key, value)
+				}
+			}
+			if out.Len() >= 1024 {
+				return out.String()
+			}
+		}
+	}
+	return out.String()
+}

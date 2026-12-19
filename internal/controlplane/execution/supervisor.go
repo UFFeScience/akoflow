@@ -980,7 +980,7 @@ func (s *Supervisor) addWorkspacePreparation(
 	resource domain.Resource,
 	producerIDs []string,
 ) error {
-	var recorded []ports.RecordedWorkspaceInput
+	recorded := request.HarnessInputs[activityID]
 	if request.ActivityTest != nil {
 		recorded = request.ActivityTest.Inputs[activityID]
 	}
@@ -1026,7 +1026,11 @@ func (s *Supervisor) addWorkspacePreparation(
 		})
 	}
 	for index, input := range recorded {
-		source, err := s.recordedWorkspaceSource(ctx, request.ActivityTest.RunID, input.ProducerActivityID)
+		sourceRunID := input.RunID
+		if request.ActivityTest != nil {
+			sourceRunID = request.ActivityTest.RunID
+		}
+		source, err := s.recordedWorkspaceSource(ctx, sourceRunID, input.ProducerActivityID)
 		if err != nil {
 			return err
 		}

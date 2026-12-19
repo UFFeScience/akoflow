@@ -10790,7 +10790,7 @@
     "method": "GET",
     "path": "/akoflow-api/workflow-definitions/",
     "handler": "ListWorkflows",
-    "description": "list workflows. GET /akoflow-api/workflow-definitions/. Uses the daemon API and its domain validation.",
+    "description": "list workflows. GET /akoflow-api/workflow-definitions/. Uses the daemon API and its domain validation. Set query.view to catalog for compact summaries. logicalActivityCount counts diagram activities, repeatedActivityCount counts stacks, and activityCount includes every planned occurrence.",
     "query": [
       "view"
     ]

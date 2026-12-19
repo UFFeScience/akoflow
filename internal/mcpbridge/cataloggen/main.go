@@ -146,6 +146,9 @@ func routeOperation(node ast.Node) (operation, bool) {
 		tool = hubToolName(name)
 	}
 	description := strings.ReplaceAll(tool, "_", " ") + ". " + method + " " + path + ". Uses the daemon API and its domain validation."
+	if name == "ListWorkflows" {
+		description += " Set query.view to catalog for compact summaries. logicalActivityCount counts diagram activities, repeatedActivityCount counts stacks, and activityCount includes every planned occurrence."
+	}
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
 

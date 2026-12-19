@@ -13,7 +13,7 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 ## Build from an empty graph
 
 1. Open **Workflows → Definitions** and create a workflow. Select **Build with harness** on the empty diagram or type `agent` in the first-step search and press Enter. You can also open **Harnesses → New harness**.
-2. Click an image such as `alpine:3.20` on the **Allowed containers** card or add a registry reference. Use an image with a compatible shell. Pin a digest when the exact image matters.
+2. Click an image such as `alpine:3.20` on the **Allowed containers** card or paste a list of image references, one per line. Select the images to permit and confirm the list. When editing an existing workflow you can also choose **Review images from draft**. The Harness only gets the images you allow. Use an image with a compatible shell. Pin a digest when the exact image matters.
 3. Select the model on the toolbar to configure a provider. A connected Ollama model can be selected automatically. The **Built-in** option checks each permitted image with a simple script. Choose a model to interpret your goal.
 4. Pick **One at a time** and enter a goal on the Harness node. For example, “Write 4, 6 and 8 on separate lines in numbers.txt. In the next activity, read every line, calculate the sum and report it with AKOFLOW_METRIC count. Finish after two activities.”
 5. Start in **Compose only** with **Review each step** enabled. A dashed card shows the next proposal. Check the command, image and dependencies. Click **Approve step** to add it. Inspect the first saved version while the agent decides what to do next.
@@ -22,6 +22,8 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 The Harness is a control node. The saved graph contains only native activities and their dependencies. A step can create independent branches, join previous outputs or repeat an activity. Each new version includes the preceding steps. Multiple Harnesses produce separate workflows.
 
 The diagram grows from left to right. Repeated activities share one card. To inspect a particular copy, use **Find an activity** and search for its name, such as `trial-2`. In the workflow editor each copy has its own editable command and dependencies. **Adaptive** and **Parallel exploration** allow repeated copies within the activity budget when you start from containers. Use **Edit limits** to set a lower cap.
+
+Select a card to open **Activity details** beside the graph. Hover or focus a name under **Depends on** or **Unlocks** to highlight its connections. Click the name to follow that activity. You can also select an arrow and choose either endpoint, or press **Escape** to dismiss the connection. **Review step** returns to the pending batch so you can check the other commands before approving it.
 
 On **Harnesses**, the active cards show which agents are planning and which need review. Open a card to continue from its current step. Search the recent history by goal, activity name, image, model or status.
 
@@ -81,6 +83,8 @@ Choose **Activity source → Reuse existing activities**, then **Built-in demo �
 > First evaluate. Look at the score in the previous step. Select accept when score is at least 0.8. Otherwise select improve. Finish after exactly two activities.
 
 The first activity prints the example value `AKOFLOW_METRIC score=0.72`. The expected second choice is `improve`. Run the same example with a threshold of 0.7 and the expected choice is `accept`. Inspect each decision and the actual activity logs. A model can make a wrong choice. Use a native [conditional operator](/docs/guides/workflows/operators) whenever a threshold must be enforced exactly.
+
+For parallel activities the daemon collects one numeric measurement from each activity before collecting a second value from any of them. The decision summary has a limit of 1,024 bytes. If measurements are omitted, the summary includes `metricsTruncated=1` and Desktop shows a warning. Open the activity logs to check the full output.
 
 ### Connect a model
 

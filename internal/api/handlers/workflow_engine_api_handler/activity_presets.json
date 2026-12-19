@@ -48,5 +48,51 @@
       "cpuLimit": "250m",
       "memoryLimit": "128Mi"
     }
+  },
+  {
+    "title": "PyTorch",
+    "activity": {
+      "name": "pytorch",
+      "image": "quay.io/jupyter/pytorch-notebook:2026-12-15",
+      "run": "python -c 'import torch; x = torch.tensor(3.0, requires_grad=True); (x ** 2).backward(); print(x.grad.item())'",
+      "cpuLimit": "1",
+      "memoryLimit": "768Mi"
+    }
+  },
+  {
+    "title": "MLflow",
+    "activity": {
+      "name": "mlflow",
+      "image": "ghcr.io/mlflow/mlflow:v3.18.2",
+      "run": "GIT_PYTHON_REFRESH=quiet MLFLOW_DISABLE_TELEMETRY=true python -c 'import mlflow; mlflow.set_tracking_uri(\"sqlite:///mlflow.db\"); run = mlflow.start_run(); mlflow.log_metric(\"accuracy\", 0.95); mlflow.end_run(); print(mlflow.get_run(run.info.run_id).data.metrics)'",
+      "cpuLimit": "500m",
+      "memoryLimit": "512Mi"
+    }
+  },
+  {
+    "title": "scikit-learn",
+    "activity": {
+      "name": "scikit-learn",
+      "image": "ghcr.io/mlflow/mlflow:v3.18.2",
+      "run": "python -c 'from sklearn.linear_model import LinearRegression; model = LinearRegression().fit([[1], [2], [3]], [2, 4, 6]); print(round(model.predict([[4]])[0], 2))'",
+      "cpuLimit": "500m",
+      "memoryLimit": "384Mi",
+      "metadata": {
+        "activityPreset": "scikit-learn"
+      }
+    }
+  },
+  {
+    "title": "NumPy",
+    "activity": {
+      "name": "numpy",
+      "image": "ghcr.io/mlflow/mlflow:v3.18.2",
+      "run": "python -c 'import numpy as np; print(np.dot([1, 2, 3], [4, 5, 6]))'",
+      "cpuLimit": "250m",
+      "memoryLimit": "128Mi",
+      "metadata": {
+        "activityPreset": "numpy"
+      }
+    }
   }
 ]

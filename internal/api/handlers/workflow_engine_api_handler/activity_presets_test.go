@@ -21,7 +21,7 @@ func TestActivityPresetsRoundTripAsActivitiesAndSteps(t *testing.T) {
 	if err := decoder.Decode(&items); err != nil {
 		t.Fatal(err)
 	}
-	titles := []string{"Ubuntu", "Debian", "Python", "Java", "R"}
+	titles := []string{"Ubuntu", "Debian", "Python", "Java", "R", "PyTorch", "MLflow", "scikit-learn", "NumPy"}
 	if len(items) != len(titles) {
 		t.Fatalf("got %d presets", len(items))
 	}
@@ -45,6 +45,9 @@ func TestActivityPresetsRoundTripAsActivitiesAndSteps(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := roundTrip.Version.Activities[0]
+			if preset := a.Metadata["activityPreset"]; preset != nil && (preset != a.Name || got.Metadata["activityPreset"] != preset) {
+				t.Fatalf("%s lost its tool identity for shared images", item.Title)
+			}
 			if got.Command.Executable.Source.Reference != a.Image || got.Resources.CPU == 0 || got.Resources.MemoryBytes == 0 {
 				t.Fatalf("%s lost image or limits: %+v", item.Title, got)
 			}

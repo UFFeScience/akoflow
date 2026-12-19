@@ -121,7 +121,7 @@ func routeOperation(node ast.Node) (operation, bool) {
 	}
 	pattern, _ := strconv.Unquote(literal.Value)
 	method, path, ok := strings.Cut(pattern, " ")
-	if !ok || path == "/akoflow-api/telemetry/consent" {
+	if !ok || path == "/akoflow-api/telemetry/consent" || path == "/akoflow-api/harness-providers/{provider}/credentials/" {
 		return operation{}, false
 	}
 	name := ""
@@ -148,6 +148,9 @@ func routeOperation(node ast.Node) (operation, bool) {
 	description := strings.ReplaceAll(tool, "_", " ") + ". " + method + " " + path + ". Uses the daemon API and its domain validation."
 	if name == "ListWorkflows" {
 		description += " Set query.view to catalog for compact summaries. logicalActivityCount counts diagram activities, repeatedActivityCount counts stacks, and activityCount includes every planned occurrence."
+	}
+	if name == "ListHarnesses" {
+		description += " Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone."
 	}
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
@@ -198,6 +201,11 @@ func operationContract(name string) (map[string]any, []string) {
 		if !seen[match[1]] {
 			query = append(query, match[1])
 			seen[match[1]] = true
+		}
+	}
+	if name == "CreateExecution" || name == "CreateExecutionPreflight" {
+		if properties, ok := body["properties"].(map[string]any); ok {
+			delete(properties, "harnessInputs")
 		}
 	}
 	sort.Strings(query)

@@ -7,6 +7,41 @@
     "description": "activate archive instance. POST /akoflow-api/instance-activations/{instanceId}/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "approve_harness_step",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/approve/",
+    "handler": "ApproveHarnessStep",
+    "description": "approve harness step. POST /akoflow-api/harnesses/{runId}/approve/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "edits": {
+          "description": "Optional replacements for generated commands. The name must match a pending editable activity.",
+          "items": {
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "index": {
+          "description": "The exact pending proposal.index returned by get_harness for this run.",
+          "type": "integer"
+        },
+        "revision": {
+          "description": "Supply the pending revision from get_harness. Required after the first revision.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "archive_storage_directory",
     "method": "POST",
     "path": "/akoflow-api/storages/{storageId}/archives/",
@@ -60,6 +95,13 @@
     "path": "/akoflow-api/execution-runs/{runId}/cancel/",
     "handler": "CancelExecution",
     "description": "cancel execution. POST /akoflow-api/execution-runs/{runId}/cancel/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "cancel_harness",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/cancel/",
+    "handler": "CancelHarness",
+    "description": "cancel harness. POST /akoflow-api/harnesses/{runId}/cancel/. Uses the daemon API and its domain validation."
   },
   {
     "name": "cancel_planning_session",
@@ -1085,6 +1127,9 @@
                           "type": "array"
                         },
                         "producerActivityId": {
+                          "type": "string"
+                        },
+                        "runId": {
                           "type": "string"
                         }
                       },
@@ -3755,6 +3800,9 @@
                           "type": "array"
                         },
                         "producerActivityId": {
+                          "type": "string"
+                        },
+                        "runId": {
                           "type": "string"
                         }
                       },
@@ -6444,6 +6492,115 @@
         },
         "networkTopologyId": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "create_harness_preset",
+    "method": "POST",
+    "path": "/akoflow-api/harness-presets/",
+    "handler": "CreateHarnessPreset",
+    "description": "create harness preset. POST /akoflow-api/harness-presets/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "properties": {
+            "activities": {
+              "description": "Approved template names from get_harness_catalog, including all prerequisites.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "catalogVersion": {
+              "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
+              "type": "string"
+            },
+            "containers": {
+              "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "context": {
+              "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",
+              "type": "string"
+            },
+            "environmentId": {
+              "description": "Environment with a compatible runtime. Required for simulation or execution.",
+              "type": "string"
+            },
+            "goal": {
+              "description": "Objective, up to 4096 bytes. Do not include secrets.",
+              "type": "string"
+            },
+            "maxActivities": {
+              "description": "Total activity limit from 1 to 100, including expanded Flow work.",
+              "type": "integer"
+            },
+            "maxEstimatedCost": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional cumulative HEFT cost limit in environment cost units, excluding model use."
+            },
+            "maxPerTemplate": {
+              "description": "Maximum instances of any one template across all steps. Defaults to one.",
+              "type": "integer"
+            },
+            "maxSteps": {
+              "description": "Decision limit from 1 to 32.",
+              "type": "integer"
+            },
+            "mode": {
+              "description": "compose saves workflow versions, simulate estimates performance, execute starts real activities.",
+              "type": "string"
+            },
+            "model": {
+              "description": "Choose an ID from list_harness_models. Omit for builtin.",
+              "type": "string"
+            },
+            "profileId": {
+              "description": "One of balanced, cautious (one logical activity per step) or parallel.",
+              "type": "string"
+            },
+            "provider": {
+              "description": "builtin for a fixed dependency order, or an already connected ollama, opencode or openrouter account.",
+              "type": "string"
+            },
+            "requiredActivity": {
+              "description": "An optional required output activity. Completion requires this template to have succeeded.",
+              "type": "string"
+            },
+            "reviewSteps": {
+              "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+              "type": "boolean"
+            },
+            "timeoutMinutes": {
+              "description": "Wall time limit from 1 to 1440 minutes.",
+              "type": "integer"
+            },
+            "workflowId": {
+              "description": "Active workflow ID or builtin.demo or builtin.decision.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "revision": {
+          "description": "Required for edits. Omit when creating a new preset.",
+          "type": "integer"
         }
       },
       "type": "object"
@@ -9280,6 +9437,16 @@
     "description": "delete execution scope. DELETE /akoflow-api/execution-scopes/{scopeId}/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "delete_harness_preset",
+    "method": "DELETE",
+    "path": "/akoflow-api/harness-presets/{presetId}/",
+    "handler": "DeleteHarnessPreset",
+    "description": "delete harness preset. DELETE /akoflow-api/harness-presets/{presetId}/. Uses the daemon API and its domain validation.",
+    "query": [
+      "revision"
+    ]
+  },
+  {
     "name": "delete_storage_entry",
     "method": "DELETE",
     "path": "/akoflow-api/storages/{storageId}/entries/",
@@ -9611,6 +9778,27 @@
     "path": "/akoflow-api/execution-runs/{runId}/status/",
     "handler": "GetExecutionStatus",
     "description": "get execution status. GET /akoflow-api/execution-runs/{runId}/status/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "get_harness",
+    "method": "GET",
+    "path": "/akoflow-api/harnesses/{runId}/",
+    "handler": "GetHarness",
+    "description": "get harness. GET /akoflow-api/harnesses/{runId}/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "get_harness_catalog",
+    "method": "GET",
+    "path": "/akoflow-api/harness-catalog/{workflowId}/",
+    "handler": "GetHarnessCatalog",
+    "description": "get harness catalog. GET /akoflow-api/harness-catalog/{workflowId}/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "get_harness_preset",
+    "method": "GET",
+    "path": "/akoflow-api/harness-presets/{presetId}/",
+    "handler": "GetHarnessPreset",
+    "description": "get harness preset. GET /akoflow-api/harness-presets/{presetId}/. Uses the daemon API and its domain validation."
   },
   {
     "name": "get_instance",
@@ -10703,6 +10891,30 @@
     "query": [
       "page",
       "pageSize"
+    ]
+  },
+  {
+    "name": "list_harness_models",
+    "method": "GET",
+    "path": "/akoflow-api/harness-providers/{provider}/models/",
+    "handler": "ListHarnessModels",
+    "description": "list harness models. GET /akoflow-api/harness-providers/{provider}/models/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "list_harness_providers",
+    "method": "GET",
+    "path": "/akoflow-api/harness-providers/",
+    "handler": "ListHarnessProviders",
+    "description": "list harness providers. GET /akoflow-api/harness-providers/. Uses the daemon API and its domain validation."
+  },
+  {
+    "name": "list_harnesses",
+    "method": "GET",
+    "path": "/akoflow-api/harnesses/",
+    "handler": "ListHarnesses",
+    "description": "list harnesses. GET /akoflow-api/harnesses/. Uses the daemon API and its domain validation. Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone.",
+    "query": [
+      "workflowId"
     ]
   },
   {
@@ -12525,6 +12737,34 @@
     }
   },
   {
+    "name": "revise_harness_step",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/revise/",
+    "handler": "ReviseHarnessStep",
+    "description": "revise harness step. POST /akoflow-api/harnesses/{runId}/revise/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "feedback": {
+          "description": "Comment to send to the connected model. Do not include secrets. Up to 1500 bytes.",
+          "type": "string"
+        },
+        "finish": {
+          "description": "Finish with the already completed steps, discarding the pending batch. Omit feedback.",
+          "type": "boolean"
+        },
+        "index": {
+          "description": "Exact proposal.index from get_harness.",
+          "type": "integer"
+        },
+        "revision": {
+          "description": "Exact proposal.revision from get_harness, starting at one.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "revise_workflow",
     "method": "POST",
     "path": "/akoflow-api/workflow-definition-actions/revise/{workflowId}/{baseVersion}/",
@@ -13836,6 +14076,103 @@
     }
   },
   {
+    "name": "start_harness",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/",
+    "handler": "StartHarness",
+    "description": "start harness. POST /akoflow-api/harnesses/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "activities": {
+          "description": "Approved template names from get_harness_catalog, including all prerequisites.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "catalogVersion": {
+          "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
+          "type": "string"
+        },
+        "containers": {
+          "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "context": {
+          "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",
+          "type": "string"
+        },
+        "environmentId": {
+          "description": "Environment with a compatible runtime. Required for simulation or execution.",
+          "type": "string"
+        },
+        "goal": {
+          "description": "Objective, up to 4096 bytes. Do not include secrets.",
+          "type": "string"
+        },
+        "maxActivities": {
+          "description": "Total activity limit from 1 to 100, including expanded Flow work.",
+          "type": "integer"
+        },
+        "maxEstimatedCost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional cumulative HEFT cost limit in environment cost units, excluding model use."
+        },
+        "maxPerTemplate": {
+          "description": "Maximum instances of any one template across all steps. Defaults to one.",
+          "type": "integer"
+        },
+        "maxSteps": {
+          "description": "Decision limit from 1 to 32.",
+          "type": "integer"
+        },
+        "mode": {
+          "description": "compose saves workflow versions, simulate estimates performance, execute starts real activities.",
+          "type": "string"
+        },
+        "model": {
+          "description": "Choose an ID from list_harness_models. Omit for builtin.",
+          "type": "string"
+        },
+        "profileId": {
+          "description": "One of balanced, cautious (one logical activity per step) or parallel.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "builtin for a fixed dependency order, or an already connected ollama, opencode or openrouter account.",
+          "type": "string"
+        },
+        "requiredActivity": {
+          "description": "An optional required output activity. Completion requires this template to have succeeded.",
+          "type": "string"
+        },
+        "reviewSteps": {
+          "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+          "type": "boolean"
+        },
+        "timeoutMinutes": {
+          "description": "Wall time limit from 1 to 1440 minutes.",
+          "type": "integer"
+        },
+        "workflowId": {
+          "description": "Active workflow ID or builtin.demo or builtin.decision.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "start_storage_index",
     "method": "POST",
     "path": "/akoflow-api/storages/{storageId}/index-runs/",
@@ -14022,6 +14359,115 @@
               "type": "null"
             }
           ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "update_harness_preset",
+    "method": "PUT",
+    "path": "/akoflow-api/harness-presets/{presetId}/",
+    "handler": "UpdateHarnessPreset",
+    "description": "update harness preset. PUT /akoflow-api/harness-presets/{presetId}/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request": {
+          "properties": {
+            "activities": {
+              "description": "Approved template names from get_harness_catalog, including all prerequisites.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "catalogVersion": {
+              "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
+              "type": "string"
+            },
+            "containers": {
+              "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "context": {
+              "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",
+              "type": "string"
+            },
+            "environmentId": {
+              "description": "Environment with a compatible runtime. Required for simulation or execution.",
+              "type": "string"
+            },
+            "goal": {
+              "description": "Objective, up to 4096 bytes. Do not include secrets.",
+              "type": "string"
+            },
+            "maxActivities": {
+              "description": "Total activity limit from 1 to 100, including expanded Flow work.",
+              "type": "integer"
+            },
+            "maxEstimatedCost": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional cumulative HEFT cost limit in environment cost units, excluding model use."
+            },
+            "maxPerTemplate": {
+              "description": "Maximum instances of any one template across all steps. Defaults to one.",
+              "type": "integer"
+            },
+            "maxSteps": {
+              "description": "Decision limit from 1 to 32.",
+              "type": "integer"
+            },
+            "mode": {
+              "description": "compose saves workflow versions, simulate estimates performance, execute starts real activities.",
+              "type": "string"
+            },
+            "model": {
+              "description": "Choose an ID from list_harness_models. Omit for builtin.",
+              "type": "string"
+            },
+            "profileId": {
+              "description": "One of balanced, cautious (one logical activity per step) or parallel.",
+              "type": "string"
+            },
+            "provider": {
+              "description": "builtin for a fixed dependency order, or an already connected ollama, opencode or openrouter account.",
+              "type": "string"
+            },
+            "requiredActivity": {
+              "description": "An optional required output activity. Completion requires this template to have succeeded.",
+              "type": "string"
+            },
+            "reviewSteps": {
+              "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+              "type": "boolean"
+            },
+            "timeoutMinutes": {
+              "description": "Wall time limit from 1 to 1440 minutes.",
+              "type": "integer"
+            },
+            "workflowId": {
+              "description": "Active workflow ID or builtin.demo or builtin.decision.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "revision": {
+          "description": "Required for edits. Omit when creating a new preset.",
+          "type": "integer"
         }
       },
       "type": "object"

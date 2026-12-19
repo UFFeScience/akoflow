@@ -12,6 +12,12 @@
   <a href="https://app.codecov.io/gh/UFFeScience/akoflow"><img src="https://codecov.io/gh/UFFeScience/akoflow/branch/main/graph/badge.svg" alt="Backend test coverage" /></a>
 </div>
 
+<p align="center">
+  <a href="https://workflows.community/systems/akoflow/">
+    <img src="docs/static/img/brand/wci-catalog-badge.png" width="360" alt="Workflows Community Initiative — Listed in the Workflow Systems catalog" />
+  </a>
+</p>
+
 <br />
 
 <div align="center">

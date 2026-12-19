@@ -87,4 +87,21 @@ func TestCatalogDistinguishesLogicalActivitiesAndOccurrences(t *testing.T) {
 		insert("v2", fmt.Sprintf("other-%d", i), fmt.Sprintf(`{"flowActivity":"work","flowIteration":%d}`, i))
 	}
 	check(15, 4, 2)
+
+	// An edited harness may start at occurrence 2 or contain a duplicate.
+	insert("v2", "trial-2", `{"harnessTemplate":"trial","harnessOccurrence":2}`)
+	check(16, 5, 2)
+	insert("v2", "trial-3", `{"harnessTemplate":"trial","harnessOccurrence":3}`)
+	check(17, 5, 3)
+	insert("v2", "copy-2", `{"harnessTemplate":"trial","harnessOccurrence":2}`)
+	check(18, 6, 3)
+	insert("v2", "trial", `{"harnessTemplate":"trial","harnessOccurrence":1}`)
+	check(19, 6, 3)
+	insert("v2", "copy", `{"harnessTemplate":"trial","harnessOccurrence":1}`)
+	check(20, 6, 4)
+	insert("v2", "report", `{"harnessTemplate":"report","harnessOccurrence":3}`)
+	insert("v2", "missing-template", `{"harnessOccurrence":2}`)
+	insert("v2", "invalid", `{"harnessOccurrence":2`)
+	insert("v2", "native", `{"flowActivity":"other","flowIteration":1,"harnessTemplate":"report","harnessOccurrence":1}`)
+	check(24, 10, 4)
 }

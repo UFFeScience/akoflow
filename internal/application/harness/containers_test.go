@@ -8,7 +8,9 @@ import (
 )
 
 func imageRequest() Request {
-	return Request{Containers: []string{"alpine:3.20", "registry.example.org:5000/team/tool:v3"}, Goal: "Compute a sum", ProfileID: "balanced", Provider: "ollama", Model: "local", Mode: "compose", MaxSteps: 8, MaxActivities: 10, MaxPerTemplate: 2, TimeoutMinutes: 1}
+	return Request{Containers: []string{"alpine:3.20", "registry.example.org:5000/team/tool:v3"},
+		Goal: "Compute a sum", ProfileID: "balanced", Provider: "ollama", Model: "local", Mode: "compose",
+		MaxSteps: 8, MaxActivities: 10, MaxPerTemplate: 2, TimeoutMinutes: 1}
 }
 
 func TestImagePermissionsAreIndependentOfWorkflowTemplates(t *testing.T) {

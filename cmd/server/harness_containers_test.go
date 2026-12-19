@@ -66,7 +66,9 @@ func TestHarnessFromContainersToNativeWorkflow(t *testing.T) {
 					if bytes.Contains(body, requireNotSent) {
 						t.Error("private edit leaked into the prompt")
 					}
-					result = harness.Decision{Reason: "Sum the file", Done: true, Actions: []harness.Action{{Name: "sum", Image: "alpine:3.20", DependsOn: []string{"write-file"}, Command: "test $(awk '{s+=$1} END {print s}' numbers) = 18 && echo AKOFLOW_METRIC count=18"}}}
+					result = harness.Decision{Reason: "Sum the file", Done: true,
+						Actions: []harness.Action{{Name: "sum", Image: "alpine:3.20", DependsOn: []string{"write-file"},
+							Command: "test $(awk '{s+=$1} END {print s}' numbers) = 18 && echo AKOFLOW_METRIC count=18"}}}
 				default:
 					http.Error(w, "extra model call", 500)
 					return

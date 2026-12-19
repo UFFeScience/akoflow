@@ -12,12 +12,13 @@ import (
 // name against its original version rather than guessing the old ID prefix.
 func (h *Handler) harnessRecordedInputs(ctx context.Context, full domain.WorkflowVersion, ids []string, prior map[string]string) (map[string][]ports.RecordedWorkspaceInput, error) {
 	inputs := map[string][]ports.RecordedWorkspaceInput{}
-	sources := map[string]map[string]domain.ActivityWorkspace{}
+	sources := map[string]map[string][]domain.ActivityWorkspace{}
 	names := map[string]string{}
 	for _, activity := range full.Activities {
 		names[activity.ID] = activity.Name
 	}
 	for _, consumer := range ids {
+		seen := map[[2]string]bool{}
 		for _, producer := range recoveryProducerIDs(full, consumer) {
 			name := names[producer]
 			runID, recorded := prior[name]
@@ -31,25 +32,29 @@ func (h *Handler) harnessRecordedInputs(ctx context.Context, full domain.Workflo
 				}
 				sources[runID] = workspaces
 			}
-			source, found := sources[runID][name]
-			if !found {
+			predecessors := sources[runID][name]
+			if len(predecessors) == 0 {
 				return nil, fmt.Errorf("sealed workspace for activity %q in run %s is unavailable", name, runID)
 			}
-			if int64(len(source.Manifest.Final)) != source.FileCount {
-				return nil, fmt.Errorf("workspace inventory for activity %q in run %s is incomplete", name, runID)
+			for _, source := range predecessors {
+				if int64(len(source.Manifest.Final)) != source.FileCount {
+					return nil, fmt.Errorf("workspace inventory for activity %q in run %s is incomplete", name, runID)
+				}
+				key := [2]string{runID, source.ActivityID}
+				if len(source.Manifest.Final) == 0 || seen[key] {
+					continue
+				}
+				seen[key] = true
+				inputs[consumer] = append(inputs[consumer], ports.RecordedWorkspaceInput{
+					RunID: runID, ProducerActivityID: source.ActivityID, Entries: source.Manifest.Final,
+				})
 			}
-			if len(source.Manifest.Final) == 0 {
-				continue
-			}
-			inputs[consumer] = append(inputs[consumer], ports.RecordedWorkspaceInput{
-				RunID: runID, ProducerActivityID: source.ActivityID, Entries: source.Manifest.Final,
-			})
 		}
 	}
 	return inputs, nil
 }
 
-func (h *Handler) harnessWorkspaces(ctx context.Context, runID string, current domain.WorkflowVersion) (map[string]domain.ActivityWorkspace, error) {
+func (h *Handler) harnessWorkspaces(ctx context.Context, runID string, current domain.WorkflowVersion) (map[string][]domain.ActivityWorkspace, error) {
 	store, ok := h.executions.(WorkspaceQuery)
 	if !ok {
 		return nil, fmt.Errorf("native workspace history is unavailable")
@@ -76,14 +81,14 @@ func (h *Handler) harnessWorkspaces(ctx context.Context, runID string, current d
 	if err != nil {
 		return nil, err
 	}
-	valid := map[string]domain.ActivityWorkspace{}
+	valid := map[string][]domain.ActivityWorkspace{}
 	for _, ws := range workspaces {
 		if ws.RunID != runID || ws.SealedAt == nil || ws.LastError != "" || ws.State != domain.WorkspaceSealed {
 			continue
 		}
 		if name := names[ws.ActivityID]; name != "" {
-			valid[name] = ws
+			valid[name] = []domain.ActivityWorkspace{ws}
 		}
 	}
-	return valid, nil
+	return valid, h.restoreSkippedFlowInputs(ctx, runID, *workflow, names, valid)
 }

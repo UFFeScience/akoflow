@@ -10,8 +10,18 @@
   <a href="https://github.com/UFFeScience/akoflow/actions/workflows/docs-checks.yaml"><img src="https://github.com/UFFeScience/akoflow/actions/workflows/docs-checks.yaml/badge.svg?branch=main" alt="Documentation checks" /></a>
   <a href="https://github.com/UFFeScience/akoflow/actions/workflows/go-checks.yaml"><img src="https://github.com/UFFeScience/akoflow/actions/workflows/go-checks.yaml/badge.svg?branch=main" alt="Backend Go tests" /></a>
   <a href="https://app.codecov.io/gh/UFFeScience/akoflow"><img src="https://codecov.io/gh/UFFeScience/akoflow/branch/main/graph/badge.svg" alt="Backend test coverage" /></a>
-  <a href="https://workflows.community/systems/akoflow/"><img src="https://img.shields.io/badge/WCI-Workflow%20catalog-111111" alt="AkôFlow in the Workflows Community Initiative catalog" /></a>
 </div>
+
+<p align="center">
+  <a href="https://workflows.community/systems/akoflow/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://workflows.community/images/wci-logo-horizontal-white.png" />
+      <img src="https://workflows.community/images/wci-logo-horizontal.png" alt="Workflows Community Initiative" height="30" />
+    </picture>
+    <br />
+    Listed in the Workflow Systems catalog ↗
+  </a>
+</p>
 
 <br />
 

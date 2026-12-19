@@ -16,13 +16,19 @@ func TestHarnessAPIFlowDocker(t *testing.T) {
 		t.Skip("set AKOFLOW_TEST_HARNESS_FLOW_IMAGE to a local OCI image providing bash")
 	}
 	api := newHarnessTestAPI(t, t.TempDir(), "execute")
+	// A root Docker user can create subdirectories that a non-root Linux
+	// test process cannot clean. Give the test workspace owner its paths.
+	const ownDirs = `if [[ $EUID == 0 && ! -O "$AKOFLOW_ROOT" ]]; then
+  chown "$(stat -c %u:%g "$AKOFLOW_ROOT")" "$AKOFLOW_ROOT/flow-files" "$PWD" || exit 2
+fi
+`
 	source := requests.Workflow{Name: "branching", Spec: requests.WorkflowSpec{
 		Namespace: "research", Image: image,
 		Activities: []requests.WorkflowActivity{
 			{Name: "prepare", Run: "echo 42 > sample"},
-			{Name: "read", Run: "cat \"$AKOFLOW_ROOT/sample\" > observed", Outputs: map[string]requests.FlowFile{"out": {Path: "observed"}}},
-			{Name: "check", Run: "test \"$(cat value)\" = 42", Inputs: map[string]requests.FlowFile{"in": {Path: "value"}}},
-			{Name: "yes", Run: "echo 0.85 > \"$AKOFLOW_ROOT/score\" && echo AKOFLOW_METRIC count=1"},
+			{Name: "read", Run: ownDirs + "cat \"$AKOFLOW_ROOT/sample\" > observed", Outputs: map[string]requests.FlowFile{"out": {Path: "observed"}}},
+			{Name: "check", Run: ownDirs + "test \"$(cat value)\" = 42", Inputs: map[string]requests.FlowFile{"in": {Path: "value"}}},
+			{Name: "yes", Run: ownDirs + "echo 0.85 > \"$AKOFLOW_ROOT/score\" && echo AKOFLOW_METRIC count=1"},
 			{Name: "no", Run: "exit 77"},
 			{Name: "collect", Run: "test \"$(cat score)\" = 0.85 && echo AKOFLOW_METRIC score=$(cat score)", DependsOn: []string{"classify"}},
 		},

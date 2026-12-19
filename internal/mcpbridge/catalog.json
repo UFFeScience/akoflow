@@ -10912,7 +10912,10 @@
     "method": "GET",
     "path": "/akoflow-api/harnesses/",
     "handler": "ListHarnesses",
-    "description": "list harnesses. GET /akoflow-api/harnesses/. Uses the daemon API and its domain validation."
+    "description": "list harnesses. GET /akoflow-api/harnesses/. Uses the daemon API and its domain validation. Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone.",
+    "query": [
+      "workflowId"
+    ]
   },
   {
     "name": "list_machine_configurations",

@@ -36,7 +36,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 	if !h.harnessReady(w, r) {
 		return
 	}
-	runs, err := h.harnesses.List(r.Context())
+	runs, err := h.harnesses.List(r.Context(), r.URL.Query().Get("workflowId"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return

@@ -136,6 +136,44 @@ func TestHarnessAPIRoutes(t *testing.T) {
 	require.Empty(t, index.Runs, "rejected requests must not start a worker")
 }
 
+func TestHarnessIndexFiltersGeneratedWorkflowBeforeRecentLimit(t *testing.T) {
+	api := newHarnessTestAPI(t, t.TempDir(), "")
+	journal := dbharness.Journal{DB: api.app.database}
+	original := harness.Run{
+		ID: "origin", WorkflowID: "generated", Status: "completed", UpdatedAt: time.Now().UTC(),
+		Request: harness.Request{WorkflowID: "source"},
+		Steps:   []harness.Step{{Index: 1, WorkflowID: "generated", VersionID: "generated-v1"}},
+	}
+	require.NoError(t, journal.Save(t.Context(), original))
+	for i := 1; i <= 101; i++ {
+		require.NoError(t, journal.Save(t.Context(), harness.Run{
+			ID: fmt.Sprintf("copy-%d", i), WorkflowID: fmt.Sprintf("generated-%d", i),
+			Status: "completed", UpdatedAt: original.UpdatedAt.Add(time.Duration(i) * time.Second),
+			Request: harness.Request{WorkflowID: original.WorkflowID},
+		}))
+	}
+	list := func(query string) ([]harness.Run, map[string]json.RawMessage) {
+		t.Helper()
+		var index map[string]json.RawMessage
+		api.call(t, "GET", "harnesses/"+query, nil, 200, &index)
+		var runs []harness.Run
+		require.NoError(t, json.Unmarshal(index["runs"], &runs))
+		require.NotNil(t, runs)
+		delete(index, "runs")
+		return runs, index
+	}
+	recent, metadata := list("")
+	require.Len(t, recent, 100)
+	require.NotContains(t, recent, original)
+	filtered, other := list("?workflowId=generated")
+	require.Equal(t, []harness.Run{original}, filtered)
+	require.Equal(t, metadata, other)
+	empty, _ := list("?workflowId=source")
+	require.Empty(t, empty)
+	unfiltered, _ := list("?workflowId=")
+	require.Equal(t, recent, unfiltered)
+}
+
 func TestHarnessAPIRestart(t *testing.T) {
 	root := t.TempDir()
 	run := harness.Run{ID: "interrupted", Request: harnessDemo(), Status: "running", Steps: []harness.Step{{Index: 1, Status: "running", ExecutionID: "prior-native-job"}}}

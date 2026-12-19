@@ -30,7 +30,7 @@ func TestInterruptKeepsCompletedWorkAndDoesNotReplay(t *testing.T) {
 	require.NoError(t, j.Save(ctx, r))
 	require.NoError(t, j.Interrupt(ctx))
 	require.NoError(t, j.Interrupt(ctx))
-	runs, err := j.List(ctx)
+	runs, err := j.List(ctx, "")
 	require.NoError(t, err)
 	require.Len(t, runs, 2)
 	require.Equal(t, "failed", runs[0].Status)
@@ -60,7 +60,7 @@ func TestLongRunningReviewRemainsVisibleWhenRecentHistoryFillsUp(t *testing.T) {
 			ID: strconv.Itoa(i), Status: "completed", UpdatedAt: start.Add(time.Duration(i) * time.Second),
 		}))
 	}
-	runs, err := journal.List(ctx)
+	runs, err := journal.List(ctx, "")
 	require.NoError(t, err)
 	require.Len(t, runs, 100)
 	require.Equal(t, pending, runs[0])

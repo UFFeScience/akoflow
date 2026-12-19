@@ -167,7 +167,7 @@ type Journal interface {
 	Presets
 	Save(context.Context, Run) error
 	Load(context.Context, string) (Run, error)
-	List(context.Context) ([]Run, error)
+	List(ctx context.Context, generatedWorkflowID string) ([]Run, error)
 }
 
 type Agent interface {

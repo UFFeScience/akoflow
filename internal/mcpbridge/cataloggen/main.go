@@ -149,6 +149,9 @@ func routeOperation(node ast.Node) (operation, bool) {
 	if name == "ListWorkflows" {
 		description += " Set query.view to catalog for compact summaries. logicalActivityCount counts diagram activities, repeatedActivityCount counts stacks, and activityCount includes every planned occurrence."
 	}
+	if name == "ListHarnesses" {
+		description += " Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone."
+	}
 	return operation{Name: tool, Method: method, Path: path, Handler: name, Description: description}, true
 }
 

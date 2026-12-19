@@ -31,13 +31,17 @@ func (j Journal) Load(ctx context.Context, id string) (harness.Run, error) {
 	return r, err
 }
 
-func (j Journal) List(ctx context.Context) ([]harness.Run, error) {
-	return j.query(ctx, `SELECT document FROM harness_runs
- ORDER BY (status = 'running') DESC, updated_ns DESC, id DESC LIMIT 100`)
+func (j Journal) List(ctx context.Context, generatedWorkflowID string) ([]harness.Run, error) {
+	const runs = "SELECT document FROM harness_runs"
+	const recent = " ORDER BY (status = 'running') DESC, updated_ns DESC, id DESC LIMIT 100"
+	if generatedWorkflowID == "" {
+		return j.query(ctx, runs+recent)
+	}
+	return j.query(ctx, runs+` WHERE json_extract(document, '$.workflowId')=?`+recent, generatedWorkflowID)
 }
 
-func (j Journal) query(ctx context.Context, q string) ([]harness.Run, error) {
-	rows, err := j.DB.QueryContext(ctx, q)
+func (j Journal) query(ctx context.Context, q string, args ...any) ([]harness.Run, error) {
+	rows, err := j.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

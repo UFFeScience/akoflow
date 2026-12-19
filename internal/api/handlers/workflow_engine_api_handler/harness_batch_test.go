@@ -119,12 +119,14 @@ func (s *harnessExecutionStub) ListWorkspaces(context.Context, string) ([]domain
 type harnessPlannerStub struct {
 	PlanningOrchestrator
 	ports.PlanningStore
+	session   domain.PlanningSession
 	status    domain.PlanningStatus
 	cancelled string
 	feasible  bool
 }
 
 func (s *harnessPlannerStub) Create(_ context.Context, session domain.PlanningSession) (*domain.PlanningSession, error) {
+	s.session = session
 	return &session, nil
 }
 func (s *harnessPlannerStub) Cancel(_ context.Context, id string) error {
@@ -188,6 +190,21 @@ func TestHarnessUsesNativeSubmissionAndChecksAvailability(t *testing.T) {
 	h.planning = nil
 	_, err = h.ExecuteHarnessBatch(ctx, batch, nil)
 	require.ErrorContains(t, err, "unavailable")
+}
+
+func TestHarnessPlanningSessionPersistsMode(t *testing.T) {
+	for _, tc := range []struct {
+		mode    string
+		runtime domain.RuntimeMode
+	}{{"execute", domain.RuntimeModeExecution}, {"simulate", domain.RuntimeModeSimulation}} {
+		h, batch := harnessBatchFixture()
+		batch.Mode = tc.mode
+		h.environments.(harnessEnvironmentStub).env.Runtimes[0].Mode = tc.runtime
+		_, err := h.ExecuteHarnessBatch(t.Context(), batch, nil)
+		require.NoError(t, err)
+		session := h.planning.(*harnessPlannerStub).session
+		require.Equal(t, string(tc.runtime), session.Configuration["harnessRuntimeMode"])
+	}
 }
 
 func TestHarnessPropagatesCancellation(t *testing.T) {

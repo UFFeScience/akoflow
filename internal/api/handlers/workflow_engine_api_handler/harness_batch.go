@@ -77,6 +77,7 @@ func (h *Handler) ExecuteHarnessBatch(ctx context.Context, batch HarnessBatch, s
 		return result, err
 	}
 	full.Workflow = definition.Version
+	full.Run.Mode = mode
 	if err := h.workflows.Create(ctx, definition); err != nil {
 		return result, err
 	}

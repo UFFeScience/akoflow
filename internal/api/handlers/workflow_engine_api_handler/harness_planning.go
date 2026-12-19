@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	applicationplanning "github.com/UFFeScience/akoflow/internal/application/planning"
 	"github.com/UFFeScience/akoflow/internal/application/ports"
 	"github.com/UFFeScience/akoflow/internal/domain"
 	"github.com/UFFeScience/akoflow/internal/planning/algorithms"
@@ -87,10 +88,15 @@ func (h *Handler) harnessScope(ctx context.Context, env domain.EnvironmentDefini
 }
 
 func (h *Handler) planHarnessBatch(ctx context.Context, request ports.ExecutionRequest) (*domain.SchedulePlan, error) {
+	runtimeMode := domain.RuntimeModeExecution
+	if request.Run.Mode == domain.ExecutionModeSimulation {
+		runtimeMode = domain.RuntimeModeSimulation
+	}
 	session, err := h.planning.Create(ctx, domain.PlanningSession{
 		ID: "planning-" + uuid.NewString(), WorkflowVersionID: request.Workflow.ID,
 		ExecutionScopeID: request.ExecutionScope.ID, NetworkTopologyID: request.NetworkTopology.ID,
-		Algorithms: []domain.AlgorithmSelection{{ID: "heft"}},
+		Algorithms:    []domain.AlgorithmSelection{{ID: "heft"}},
+		Configuration: map[string]any{applicationplanning.HarnessRuntimeMode: string(runtimeMode)},
 	})
 	if err != nil {
 		return nil, err

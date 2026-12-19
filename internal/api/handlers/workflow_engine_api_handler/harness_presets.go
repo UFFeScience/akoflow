@@ -55,10 +55,7 @@ func (h *Handler) saveHarnessPreset(w http.ResponseWriter, r *http.Request, id s
 		writeError(w, http.StatusUnprocessableEntity, err)
 		return
 	}
-	catalog, err := h.harnessCatalog(r.Context(), input.Request.WorkflowID)
-	if err == nil {
-		_, err = catalog.selectTemplates(input.Request)
-	}
+	catalog, _, err := h.resolveHarnessSource(r.Context(), input.Request)
 	if err == nil {
 		_, err = h.harnessCapacity(r.Context(), input.Request, &harnessEnvironmentPin{})
 	}

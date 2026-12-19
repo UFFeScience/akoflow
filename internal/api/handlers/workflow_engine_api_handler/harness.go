@@ -46,7 +46,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true})
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true, "supportsContainers": true})
 }
 
 func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
@@ -141,14 +141,11 @@ func (h *Handler) prepareHarness(ctx context.Context, r harness.Request) (harnes
 	if _, err := r.Validate(); err != nil {
 		return t, err
 	}
-	catalog, err := h.harnessCatalog(ctx, r.WorkflowID)
+	catalog, templates, err := h.resolveHarnessSource(ctx, r)
 	if err != nil {
 		return t, err
 	}
-	t.Catalog, err = catalog.selectTemplates(r)
-	if err != nil {
-		return t, err
-	}
+	t.Catalog = templates
 	t.CatalogVersion = catalog.Version
 	var target harnessEnvironmentPin
 	t.Inventory = func(ctx context.Context) ([]harness.Capacity, error) { return h.harnessCapacity(ctx, r, &target) }

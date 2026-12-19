@@ -20,6 +20,8 @@ func Profiles() []Profile {
 }
 
 type Request struct {
+	// Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.
+	Containers []string `json:"containers,omitempty"`
 	// Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.
 	ReviewSteps bool `json:"reviewSteps,omitempty"`
 	// Optional non-sensitive experimental context and result criteria sent to the selected model.
@@ -41,9 +43,9 @@ type Request struct {
 	// Choose an ID from list_harness_models. Omit for builtin.
 	Model string `json:"model,omitempty"`
 	// Active workflow ID or builtin.demo or builtin.decision.
-	WorkflowID string `json:"workflowId"`
+	WorkflowID string `json:"workflowId,omitempty"`
 	// Approved template names from get_harness_catalog, including all prerequisites.
-	Activities []string `json:"activities"`
+	Activities []string `json:"activities,omitempty"`
 	// Environment with a compatible runtime. Required for simulation or execution.
 	EnvironmentID string `json:"environmentId,omitempty"`
 	// compose saves workflow versions, simulate estimates performance, execute starts real activities.
@@ -106,6 +108,7 @@ type Capacity struct {
 }
 
 type Activity struct {
+	Command       string   `json:"command,omitempty"`
 	ActivityCount int      `json:"activityCount,omitempty"`
 	Name          string   `json:"name"`
 	Template      string   `json:"template"`
@@ -114,7 +117,10 @@ type Activity struct {
 }
 
 type Action struct {
-	Template  string   `json:"template"`
+	Name      string   `json:"name,omitempty"`
+	Image     string   `json:"image,omitempty"`
+	Command   string   `json:"command,omitempty"`
+	Template  string   `json:"template,omitempty"`
 	Repeat    int      `json:"repeat,omitempty"`
 	DependsOn []string `json:"dependsOn,omitempty"`
 }
@@ -131,6 +137,7 @@ type History struct {
 }
 
 type State struct {
+	Containers        []string   `json:"containers,omitempty"`
 	Context           string     `json:"context,omitempty"`
 	EstimatedCostLeft *float64   `json:"estimatedCostLeft,omitempty"`
 	RequiredPath      []string   `json:"requiredPath,omitempty"`

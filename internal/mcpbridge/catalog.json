@@ -6502,6 +6502,13 @@
               "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
               "type": "string"
             },
+            "containers": {
+              "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "context": {
               "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",
               "type": "string"
@@ -14037,6 +14044,13 @@
           "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
           "type": "string"
         },
+        "containers": {
+          "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "context": {
           "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",
           "type": "string"
@@ -14323,6 +14337,13 @@
             "catalogVersion": {
               "description": "Version from get_harness_catalog. Review activity commands and supply this version before real execution.",
               "type": "string"
+            },
+            "containers": {
+              "description": "Exact OCI image references. With this list the harness authors native activities from scratch. Omit workflowId and activities. Real execution requires reviewSteps.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "context": {
               "description": "Optional non-sensitive experimental context and result criteria sent to the selected model.",

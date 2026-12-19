@@ -31,7 +31,7 @@ func (r Request) Validate() (Profile, error) {
 		return selected, fmt.Errorf("unknown provider")
 	case r.Provider != "builtin" && strings.TrimSpace(r.Model) == "":
 		return selected, fmt.Errorf("choose a model")
-	case len(r.Model) > 256 || len(r.EnvironmentID) > 512 || len(r.WorkflowID) > 512 || r.WorkflowID == "":
+	case len(r.Model) > 256 || len(r.EnvironmentID) > 512 || len(r.WorkflowID) > 512 || (r.WorkflowID == "" && len(r.Containers) == 0):
 		return selected, fmt.Errorf("invalid model, environment or workflow ID")
 	case r.MaxSteps < 1 || r.MaxSteps > 32 || r.MaxActivities < 1 || r.MaxActivities > 100 || r.TimeoutMinutes < 1 || r.TimeoutMinutes > 1440:
 		return selected, fmt.Errorf("choose 1–32 steps, 1–100 activities and 1–1440 minutes")
@@ -39,6 +39,8 @@ func (r Request) Validate() (Profile, error) {
 		return selected, fmt.Errorf("a nonnegative estimated compute budget requires execution or simulation")
 	case r.MaxPerTemplate < 0 || r.MaxPerTemplate > 100:
 		return selected, fmt.Errorf("choose a maximum of 1–100 instances per template")
+	case len(r.Containers) > 0:
+		return selected, r.validateContainers()
 	case r.RequiredActivity != "" && !slices.Contains(r.Activities, r.RequiredActivity):
 		return selected, fmt.Errorf("required result must belong to the allowed catalog")
 	case len(r.Activities) == 0 || len(r.Activities) > 100:
@@ -121,14 +123,17 @@ func requiredPath(catalog []Template, target string, done map[string][]string) (
 	return path, err
 }
 
-// Expand resolves a model's choices into an append-only DAG. The model can
-// reference preceding nodes but never supply commands, images or placement.
+// Expand resolves a model's choices into an append-only DAG. Existing
+// templates are immutable. Container permissions enable new authored steps.
 func (s State) Expand(d Decision) ([]Activity, error) {
 	if strings.TrimSpace(d.Reason) == "" || len(d.Reason) > 1500 {
 		return nil, fmt.Errorf("provide a short reason")
 	}
 	if len(d.Actions) == 0 && (!d.Done || len(s.History) == 0) {
-		return nil, fmt.Errorf("select at least one ready template")
+		return nil, fmt.Errorf("provide at least one new activity before finishing")
+	}
+	if len(s.Containers) > 0 {
+		return s.generate(d.Actions)
 	}
 	reserved := map[string]bool{}
 	templates := map[string]Template{}
@@ -148,6 +153,9 @@ func (s State) Expand(d Decision) ([]Activity, error) {
 	nodes := []Activity{}
 	available := s.ActivitiesLeft
 	for _, action := range d.Actions {
+		if action.Name != "" || action.Image != "" || action.Command != "" {
+			return nil, fmt.Errorf("approved templates cannot be modified")
+		}
 		t, ok := templates[action.Template]
 		if !ok {
 			return nil, fmt.Errorf("choose an exact template name from catalog")

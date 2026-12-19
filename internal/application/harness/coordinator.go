@@ -152,6 +152,7 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 	}
 	defer agent.Close()
 	s := State{
+		Containers:       r.Request.Containers,
 		Context:          r.Request.Context,
 		RequiredActivity: r.Request.RequiredActivity, Goal: r.Request.Goal, Profile: p, Mode: r.Request.Mode, Catalog: t.Catalog,
 		StepsLeft: r.Request.MaxSteps, ActivitiesLeft: r.Request.MaxActivities, MaxPerTemplate: r.Request.MaxPerTemplate, History: []History{},
@@ -256,6 +257,9 @@ func (s State) choose(agent Agent) (Step, bool, error) {
 }
 
 func (s State) hasNextActivity() bool {
+	if len(s.Containers) > 0 {
+		return true
+	}
 	counts := map[string]int{}
 	for _, step := range s.History {
 		for _, a := range step.Activities {

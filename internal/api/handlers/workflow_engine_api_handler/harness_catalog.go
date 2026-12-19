@@ -143,8 +143,20 @@ func (c harnessCatalog) selectTemplates(r harness.Request) ([]harness.Template, 
 	return r.Select(templates)
 }
 
-// Materialize exclusively from the reviewed native definition. Even a malicious
-// model response has no channel for executable text, environment or triggers.
+func (h *Handler) resolveHarnessSource(ctx context.Context, request harness.Request) (harnessCatalog, []harness.Template, error) {
+	if len(request.Containers) > 0 {
+		return harnessCatalog{source: requests.WorkflowSpec{Namespace: "harness"}}, nil, nil
+	}
+	catalog, err := h.harnessCatalog(ctx, request.WorkflowID)
+	if err != nil {
+		return catalog, nil, err
+	}
+	selected, err := catalog.selectTemplates(request)
+	return catalog, selected, err
+}
+
+// Reuse the same native workflow builder for approved templates and
+// generated activities. Never inherit triggers or resources from the agent.
 func (c harnessCatalog) workflow(run *harness.Run) requests.Workflow {
 	spec := c.source
 	spec.Triggers = nil
@@ -159,6 +171,15 @@ func (c harnessCatalog) workflow(run *harness.Run) requests.Workflow {
 	for _, step := range run.Steps {
 		for _, node := range step.Activities {
 			a := templates[node.Template]
+			if len(run.Request.Containers) > 0 {
+				a = requests.WorkflowActivity{
+					Image: node.Image, Run: node.Command,
+					CPULimit: "1", MemoryLimit: "256Mi",
+				}
+				if run.Request.Mode == "simulate" {
+					a.Simulation = &domain.ActivitySimulation{Model: "deterministic", DurationSeconds: 1}
+				}
+			}
 			a.Name = node.Name
 			occurrences[node.Template]++
 			a.Metadata = maps.Clone(a.Metadata)

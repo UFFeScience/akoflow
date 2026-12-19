@@ -29,6 +29,7 @@ type review struct {
 	index     int
 	revision  int
 	canRevise bool
+	isolated  bool
 	canFinish bool
 	change    *RevisionRequest
 	editable  []Activity
@@ -48,6 +49,11 @@ func (c *Coordinator) ApproveStep(ctx context.Context, id string, approval Appro
 	return c.answer(ctx, id, approval.Index, approval.Revision, func(p *review) error {
 		if len(approval.Edits) == 0 {
 			return nil
+		}
+		for _, edit := range approval.Edits {
+			if p.isolated && len(edit.Command) <= 4096 && offlineDownload(edit.Command) {
+				return errors.Join(ErrInvalidEdits, errExternalInput)
+			}
 		}
 		updated, err := applyEdits(p.editable, approval.Edits)
 		if err == nil {
@@ -111,6 +117,7 @@ func applyEdits(original []Activity, edits []CommandEdit) ([]Activity, error) {
 func (c *Coordinator) stage(ctx context.Context, run *Run, step Step, save func() error) (change *RevisionRequest, err error) {
 	if run.Request.ReviewSteps {
 		p := &review{work: ctx, index: step.Index, revision: max(1, step.Revision), answered: make(chan struct{}), recorded: make(chan error, 1)}
+		p.isolated = run.IsolatedActivities
 		if err = c.waitForReview(p, run, step, save); err != nil {
 			return nil, err
 		}

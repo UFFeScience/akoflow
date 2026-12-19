@@ -33,6 +33,9 @@ func (cli localAgent) arguments(model string) []string {
 			"-c", "skills.include_instructions=false", "-c", "skills.bundled.enabled=false",
 		}
 		args = append(args, codexFeatures()...)
+		if model != "default" {
+			args = append(args, "--model", model)
+		}
 		return append(args, "-")
 	}
 	args := []string{

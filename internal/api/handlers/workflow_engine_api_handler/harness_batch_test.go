@@ -428,6 +428,22 @@ func TestHarnessRecordedInputsUseOriginalVersionAndSeal(t *testing.T) {
 	require.Len(t, inputs["study-v2-b"], 1)
 	require.Equal(t, "study-a", inputs["study-v2-b"][0].ProducerActivityID)
 	require.Equal(t, "one", inputs["study-v2-b"][0].RunID)
+	require.False(t, inputs["study-v2-b"][0].OutputsOnly)
+	second.Version.Activities[1].Metadata = map[string]any{"isolatedActivity": true}
+	inputs, err = read()
+	require.NoError(t, err)
+	require.Empty(t, inputs)
+	ws := &exe.workspaces[0]
+	output := domain.WorkspaceEntry{Path: "result.txt", Digest: "sha256:456", SizeBytes: 3}
+	ws.Manifest.Outputs = []domain.WorkspaceEntry{output}
+	ws.Manifest.Final = append(ws.Manifest.Final, output)
+	ws.FileCount++
+	inputs, err = read()
+	require.NoError(t, err)
+	require.Len(t, inputs["study-v2-b"], 1)
+	require.True(t, inputs["study-v2-b"][0].OutputsOnly)
+	require.Equal(t, []domain.WorkspaceEntry{output}, inputs["study-v2-b"][0].Entries)
+	ws.Manifest.Outputs = nil
 	exe.workspaces[0].Manifest.Final = nil
 	_, err = read()
 	require.ErrorContains(t, err, "incomplete")

@@ -49,7 +49,7 @@ func TestGeneratedScriptKeepsReviewedCommandAndUsesTheChosenToolLimits(t *testin
 			expected := requests.WorkflowActivity{
 				Name: node.Name, Image: node.Image, Run: node.Command,
 				CPULimit: a.CPULimit, MemoryLimit: a.MemoryLimit,
-				Metadata: map[string]any{"activityPreset": a.Name},
+				Metadata: map[string]any{"activityPreset": a.Name, "isolatedActivity": true},
 			}
 			got := generatedScript(node)
 			require.Equal(t, expected, got)
@@ -65,6 +65,7 @@ func TestGeneratedScriptWithoutMatchingToolUsesNativeDefaults(t *testing.T) {
 		require.Equal(t, requests.WorkflowActivity{
 			Name: node.Name, Image: node.Image, Run: node.Command,
 			CPULimit: "1", MemoryLimit: "256Mi",
+			Metadata: map[string]any{"isolatedActivity": true},
 		}, generatedScript(node), "requested tool %q", tool)
 	}
 }

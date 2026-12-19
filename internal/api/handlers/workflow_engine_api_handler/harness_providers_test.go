@@ -20,7 +20,7 @@ import (
 func providerCall(t *testing.T, fn http.HandlerFunc, method, id, body string, want int) string {
 	t.Helper()
 	req := httptest.NewRequest(method, "/", strings.NewReader(body))
-	if method == http.MethodPost {
+	if method == http.MethodPost || method == http.MethodPut && id == "" {
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	}
 	req.SetPathValue("provider", id)
@@ -130,4 +130,46 @@ func TestHarnessProviderOllamaIntegration(t *testing.T) {
 	if _, err := client.Models(t.Context(), "ollama"); !errors.Is(err, harnessprovider.ErrNotConnected) {
 		t.Fatalf("connection remains active: %v", err)
 	}
+}
+
+func TestHarnessDefaultModelValidatesBeforeSaving(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/v1/models" {
+			t.Errorf("unexpected inference %v", r.URL)
+		}
+		io.WriteString(w, `{"data":[{"id":"chat"}]}`)
+	}))
+	defer srv.Close()
+	store := token.New(t.TempDir())
+	h := &Handler{harnessProviders: harnessprovider.New(store)}
+	const choice = `{"enabled":true,"provider":"ollama","model":"chat"}`
+	set := func(body string, code int) string {
+		return providerCall(t, h.SetHarnessDefault, "PUT", "", body, code)
+	}
+	verify := func(want string) {
+		t.Helper()
+		c := harnessprovider.New(store)
+		d, err := c.Default()
+		if err != nil || d.Model != want || d.Enabled != (want != "") {
+			t.Fatalf("bad preference %+v %v", d, err)
+		}
+	}
+	verify("")
+	set(choice, 409)
+	providerCall(t, h.ConnectHarnessProvider, "POST", "ollama", fmt.Sprintf(`{"baseUrl":%q}`, srv.URL), 200)
+	set(choice, 200)
+	verify("chat")
+	set(`{"enabled":true,"provider":"ollama","model":"missing"}`, 422)
+	set(`{"enabled":true,"apiKey":"provider-secret"}`, 400)
+	set("{}", 400)
+	set("null", 400)
+	set(`{"enabled":false,"provider":"ollama"}`, 422)
+	verify("chat")
+	set(`{"enabled":false}`, 200)
+	verify("")
+	set(choice, 200)
+	providerCall(t, h.DisconnectHarnessProvider, "DELETE", "ollama", "", 200)
+	verify("")
+	h.readOnly = true
+	set(choice, 403)
 }

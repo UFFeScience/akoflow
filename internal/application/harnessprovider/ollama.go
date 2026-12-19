@@ -15,6 +15,7 @@ func ollamaRepeatedTokens(body io.Reader) bool {
 }
 
 type ollamaBatch struct {
+	IsolatedActivities             bool
 	GoalLoop, CheckOnly            bool
 	Operators                      bool
 	Tools                          []struct{ Name string }
@@ -77,7 +78,7 @@ func assessmentFormat() map[string]any {
 
 func (s ollamaBatch) schema(revision bool) map[string]any {
 	minimum := 1
-	if !s.GoalLoop && !revision && len(s.History) > 0 {
+	if !revision && (s.IsolatedActivities || !s.GoalLoop && len(s.History) > 0) {
 		minimum = 0
 	}
 	maximum := s.ActivitiesLeft

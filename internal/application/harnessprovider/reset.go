@@ -24,6 +24,9 @@ func (c *Client) ApplyPendingReset() error {
 	} else if err != nil {
 		return ErrCredentials
 	}
+	if err := c.clearDefault(); err != nil {
+		return err
+	}
 	for _, id := range providerIDs {
 		if err := c.Disconnect(id); err != nil {
 			return err

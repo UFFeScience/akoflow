@@ -189,6 +189,27 @@ func TestDistributedJoin(t *testing.T) {
 		require.Equal(t, d.Version.Activities[i].ID, dep.DependsOnActivityID)
 	}
 }
+
+func TestIsolatedQuorumTallyDependsOnEveryVote(t *testing.T) {
+	w := readOperator(t, "testdata/operators/quorum.yaml")
+	w.Spec.Flow.Steps[0].MaxParallel = 1
+	for i := range w.Spec.Activities {
+		w.Spec.Activities[i].Metadata = map[string]any{"isolatedActivity": true}
+	}
+	d, err := w.Domain()
+	require.NoError(t, err)
+	votes := d.Version.Activities[:3]
+	tally := d.Version.Activities[3]
+	var parents []string
+	for _, edge := range d.Version.Dependencies {
+		if edge.ActivityID == tally.ID {
+			parents = append(parents, edge.DependsOnActivityID)
+		}
+	}
+	require.ElementsMatch(t, []string{votes[0].ID, votes[1].ID, votes[2].ID}, parents)
+	require.Len(t, d.Version.Dependencies, 5)
+}
+
 func TestQuorumExampleThreshold(t *testing.T) {
 	for _, minimum := range []int{2, 3} {
 		w := readOperator(t, "testdata/operators/quorum.yaml")
@@ -280,4 +301,30 @@ func TestWebhookCompatibilityAndValidation(t *testing.T) {
 	w.Spec.Flow.Steps[1].Activity = ""
 	_, err = w.Domain()
 	require.NoError(t, err)
+}
+
+func TestIsolatedCollectionLimitsScheduleWithoutSharingLanes(t *testing.T) {
+	for _, op := range []string{"foreach", "matrix", "pipeline"} {
+		w := readOperator(t, "testdata/operators/"+op+".yaml")
+		w.Spec.Flow.Steps[0].MaxParallel = 1
+		for i := range w.Spec.Activities {
+			w.Spec.Activities[i].Metadata = map[string]any{"isolatedActivity": true}
+		}
+		d, err := w.Domain()
+		require.NoError(t, err)
+		wait, transfers := 0, 0
+		for _, edge := range d.Version.Dependencies {
+			if edge.TransfersWorkspace() {
+				transfers++
+			} else {
+				wait++
+			}
+		}
+		if op == "pipeline" {
+			require.Equal(t, 3, transfers)
+		} else {
+			require.Zero(t, transfers)
+		}
+		require.Equal(t, len(d.Version.Activities)-1-transfers, wait)
+	}
 }

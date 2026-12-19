@@ -48,9 +48,9 @@ func fakeCLI(name string) {
 			return
 		}
 		if name == Codex {
-			fmt.Println("--ignore-user-config --ephemeral --sandbox --disable")
+			fmt.Println("--ignore-user-config --ephemeral --sandbox --disable --model <MODEL>")
 		} else {
-			fmt.Println("--safe-mode --restricted --tools --strict-mcp-config --no-session-persistence")
+			fmt.Println("--safe-mode --restricted --tools --strict-mcp-config --no-session-persistence --model <model>")
 		}
 		return
 	}
@@ -80,6 +80,9 @@ func installCLI(t *testing.T, name string) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	if name == Codex {
+		t.Setenv("CODEX_HOME", t.TempDir())
+	}
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}

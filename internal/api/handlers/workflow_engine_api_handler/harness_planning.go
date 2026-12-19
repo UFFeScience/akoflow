@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,11 +96,15 @@ func (h *Handler) planHarnessBatch(ctx context.Context, request ports.ExecutionR
 	if request.Run.Mode == domain.ExecutionModeSimulation {
 		runtimeMode = domain.RuntimeModeSimulation
 	}
+	settings := map[string]any{applicationplanning.HarnessRuntimeMode: string(runtimeMode)}
+	if runtimeMode == domain.RuntimeModeExecution && slices.ContainsFunc(request.Workflow.Activities, domain.Activity.Isolated) {
+		settings[applicationplanning.HarnessIsolated] = true
+	}
 	session, err := h.planning.Create(ctx, domain.PlanningSession{
 		ID: "planning-" + uuid.NewString(), WorkflowVersionID: request.Workflow.ID,
 		ExecutionScopeID: request.ExecutionScope.ID, NetworkTopologyID: request.NetworkTopology.ID,
 		Algorithms:    []domain.AlgorithmSelection{{ID: "heft"}},
-		Configuration: map[string]any{applicationplanning.HarnessRuntimeMode: string(runtimeMode)},
+		Configuration: settings,
 	})
 	if err != nil {
 		return nil, err

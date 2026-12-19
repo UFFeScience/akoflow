@@ -288,3 +288,60 @@ func TestFlowLimitsIncludeSyntheticScriptCalls(t *testing.T) {
 		})
 	}
 }
+
+func TestIsolatedGoalStopsWhenInputIsMissing(t *testing.T) {
+	const reason = "Supply the observations as a CSV in the selected image."
+	for _, d := range []Decision{{BlockedReason: reason}, {Reason: reason}} {
+		var prompts []State
+		run := runGoal(t, goalRequest(), goalTask(&prompts, d))
+		require.Equal(t, "stopped", run.Status, run.Error)
+		require.Equal(t, reason, run.BlockedReason)
+		require.True(t, run.IsolatedActivities)
+		require.Empty(t, run.Steps)
+		require.Nil(t, run.Proposal)
+		require.Len(t, prompts, 1)
+		require.True(t, prompts[0].IsolatedActivities)
+	}
+	var prompts []State
+	run := runGoal(t, goalRequest(), goalTask(&prompts, goalAction("check"), Decision{BlockedReason: reason}))
+	require.Equal(t, "stopped", run.Status, run.Error)
+	require.Equal(t, reason, run.BlockedReason)
+	require.Len(t, run.Steps, 1)
+	require.Equal(t, reason, run.Steps[0].Assessment)
+	require.False(t, run.Steps[0].GoalMet)
+	invalid := goalAction("ignore")
+	invalid.BlockedReason = reason
+	_, err := (State{IsolatedActivities: true}).blockedDecision(invalid, true)
+	require.Error(t, err)
+}
+
+func TestOfflineDownloadStopsBeforeSubmittingAContainer(t *testing.T) {
+	for _, command := range []string{
+		"curl -L https://example.org/input.csv -o data.csv",
+		"set -e; busybox wget 'http://example.org/data'",
+		"/usr/bin/wget https://example.org/input.csv | wc -l",
+	} {
+		d := goalAction("fetch")
+		d.Actions[0].Command = command
+		var prompts []State
+		run := runGoal(t, goalRequest(), goalTask(&prompts, d))
+		require.Equal(t, "stopped", run.Status, run.Error)
+		require.Equal(t, errExternalInput.Error(), run.BlockedReason)
+		require.Empty(t, run.Steps)
+		require.Nil(t, run.Proposal)
+	}
+	require.False(t, offlineDownload("echo 'curl https://example.org' > references.txt"))
+	require.False(t, offlineDownload("curl file:///opt/data"))
+}
+
+func TestIsolatedFlowSeparatesModelEvidenceFromConsumableFiles(t *testing.T) {
+	s := State{IsolatedActivities: true, GoalLoop: true}
+	s.observe(Step{Flow: &FlowPlan{Name: "study", Nodes: []FlowNode{
+		{Name: "seed"}, {Name: "analyze", DependsOn: []string{"seed"}},
+	}}, Activities: []Activity{{Name: "seed"}, {Name: "analyze"}}, Evidence: []Evidence{
+		{Name: "seed", Files: []EvidenceFile{{Name: "raw.csv"}}},
+		{Name: "analyze", Files: []EvidenceFile{{Name: "report.csv"}}},
+	}})
+	require.Len(t, s.History[0].Evidence, 2)
+	require.Equal(t, []string{"report.csv"}, s.History[0].Activities[0].OutputFiles)
+}

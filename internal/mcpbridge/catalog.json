@@ -1126,6 +1126,9 @@
                           },
                           "type": "array"
                         },
+                        "outputsOnly": {
+                          "type": "boolean"
+                        },
                         "producerActivityId": {
                           "type": "string"
                         },
@@ -1583,6 +1586,9 @@
                       },
                       "id": {
                         "type": "string"
+                      },
+                      "outputsOnly": {
+                        "type": "boolean"
                       },
                       "producerActivityId": {
                         "type": "string"
@@ -2177,6 +2183,9 @@
                       "id": {
                         "type": "string"
                       },
+                      "outputsOnly": {
+                        "type": "boolean"
+                      },
                       "producerActivityId": {
                         "type": "string"
                       },
@@ -2616,6 +2625,9 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "outputsOnly": {
+                      "type": "boolean"
                     },
                     "producerActivityId": {
                       "type": "string"
@@ -3799,6 +3811,9 @@
                           },
                           "type": "array"
                         },
+                        "outputsOnly": {
+                          "type": "boolean"
+                        },
                         "producerActivityId": {
                           "type": "string"
                         },
@@ -4256,6 +4271,9 @@
                       },
                       "id": {
                         "type": "string"
+                      },
+                      "outputsOnly": {
+                        "type": "boolean"
                       },
                       "producerActivityId": {
                         "type": "string"
@@ -4850,6 +4868,9 @@
                       "id": {
                         "type": "string"
                       },
+                      "outputsOnly": {
+                        "type": "boolean"
+                      },
                       "producerActivityId": {
                         "type": "string"
                       },
@@ -5289,6 +5310,9 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "outputsOnly": {
+                      "type": "boolean"
                     },
                     "producerActivityId": {
                       "type": "string"
@@ -6526,7 +6550,7 @@
               "type": "string"
             },
             "containers": {
-              "description": "Exact OCI image references. Omit workflowId and activities. For real execution use reviewSteps or explicitly authorize autonomous execution.",
+              "description": "Allowed OCI images. Each generated activity has its own offline container and only direct parents' outputs. Omit workflowId and activities. Review steps or authorize autonomous execution.",
               "items": {
                 "type": "string"
               },
@@ -6576,7 +6600,7 @@
               "type": "string"
             },
             "model": {
-              "description": "Choose an ID from list_harness_models. Omit for builtin.",
+              "description": "Confirm an ID from list_harness_models. list_harness_providers includes the optional default. Omit for builtin.",
               "type": "string"
             },
             "profileId": {
@@ -10920,7 +10944,10 @@
     "method": "GET",
     "path": "/akoflow-api/harness-providers/",
     "handler": "ListHarnessProviders",
-    "description": "list harness providers. GET /akoflow-api/harness-providers/. Uses the daemon API and its domain validation."
+    "description": "list harness providers. GET /akoflow-api/harness-providers/. Uses the daemon API and its domain validation. Returns detected CLIs, connected accounts and defaultModel. Set query.discover to local to check for Ollama. Verify with list_harness_models. Pass explicit provider and model to start_harness.",
+    "query": [
+      "discover"
+    ]
   },
   {
     "name": "list_harnesses",
@@ -14095,7 +14122,7 @@
     "method": "POST",
     "path": "/akoflow-api/harnesses/",
     "handler": "StartHarness",
-    "description": "start harness. POST /akoflow-api/harnesses/. Uses the daemon API and its domain validation.",
+    "description": "start harness. POST /akoflow-api/harnesses/. Uses the daemon API and its domain validation. Use list_harness_providers and list_harness_models first. Each generated activity gets an isolated container with only direct dependency outputs. Review model use and execution permissions with the user.",
     "body": {
       "properties": {
         "activities": {
@@ -14114,7 +14141,7 @@
           "type": "string"
         },
         "containers": {
-          "description": "Exact OCI image references. Omit workflowId and activities. For real execution use reviewSteps or explicitly authorize autonomous execution.",
+          "description": "Allowed OCI images. Each generated activity has its own offline container and only direct parents' outputs. Omit workflowId and activities. Review steps or authorize autonomous execution.",
           "items": {
             "type": "string"
           },
@@ -14164,7 +14191,7 @@
           "type": "string"
         },
         "model": {
-          "description": "Choose an ID from list_harness_models. Omit for builtin.",
+          "description": "Confirm an ID from list_harness_models. list_harness_providers includes the optional default. Omit for builtin.",
           "type": "string"
         },
         "profileId": {
@@ -14416,7 +14443,7 @@
               "type": "string"
             },
             "containers": {
-              "description": "Exact OCI image references. Omit workflowId and activities. For real execution use reviewSteps or explicitly authorize autonomous execution.",
+              "description": "Allowed OCI images. Each generated activity has its own offline container and only direct parents' outputs. Omit workflowId and activities. Review steps or authorize autonomous execution.",
               "items": {
                 "type": "string"
               },
@@ -14466,7 +14493,7 @@
               "type": "string"
             },
             "model": {
-              "description": "Choose an ID from list_harness_models. Omit for builtin.",
+              "description": "Confirm an ID from list_harness_models. list_harness_providers includes the optional default. Omit for builtin.",
               "type": "string"
             },
             "profileId": {

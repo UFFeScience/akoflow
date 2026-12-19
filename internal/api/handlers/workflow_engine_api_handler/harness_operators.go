@@ -113,7 +113,12 @@ func flowDecisionNodes(v domain.WorkflowVersion, prior map[string]bool, allowed 
 		names[a.ID] = a.Name
 	}
 	parents := map[string][]string{}
+	order := map[string][]string{}
 	for _, edge := range v.Dependencies {
+		if !edge.TransfersWorkspace() {
+			order[edge.ActivityID] = append(order[edge.ActivityID], names[edge.DependsOnActivityID])
+			continue
+		}
 		parents[edge.ActivityID] = append(parents[edge.ActivityID], names[edge.DependsOnActivityID])
 	}
 	var nodes []harness.FlowNode
@@ -143,8 +148,8 @@ func flowDecisionNodes(v domain.WorkflowVersion, prior map[string]bool, allowed 
 			}
 		}
 		nodes = append(nodes, harness.FlowNode{
-			Calls: calls,
-			Name:  a.Name, Script: script, Image: exe.Source.Reference, Operator: op,
+			Calls: calls, OrderOnly: order[a.ID],
+			Name: a.Name, Script: script, Image: exe.Source.Reference, Operator: op,
 			Role: role, Branch: branch, Iteration: iteration, DependsOn: parents[a.ID],
 		})
 	}

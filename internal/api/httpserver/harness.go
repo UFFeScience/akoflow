@@ -13,6 +13,7 @@ func registerHarnessRoutes(mux *http.ServeMux, workflowEngine *workflow_engine_a
 	mux.HandleFunc("PUT /akoflow-api/harness-presets/{presetId}/{$}", http_config.KernelHandler(workflowEngine.UpdateHarnessPreset))
 	mux.HandleFunc("DELETE /akoflow-api/harness-presets/{presetId}/{$}", http_config.KernelHandler(workflowEngine.DeleteHarnessPreset))
 	mux.HandleFunc("GET /akoflow-api/harness-providers/{$}", http_config.KernelHandler(workflowEngine.ListHarnessProviders))
+	mux.HandleFunc("PUT /akoflow-api/harness-providers/default/{$}", http_config.KernelHandler(workflowEngine.SetHarnessDefault))
 	mux.HandleFunc("GET /akoflow-api/harness-providers/{provider}/models/", http_config.KernelHandler(workflowEngine.ListHarnessModels))
 	mux.HandleFunc("POST /akoflow-api/harness-providers/{provider}/credentials/", http_config.KernelHandler(workflowEngine.ConnectHarnessProvider))
 	mux.HandleFunc("DELETE /akoflow-api/harness-providers/{provider}/credentials/", http_config.KernelHandler(workflowEngine.DisconnectHarnessProvider))

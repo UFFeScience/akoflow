@@ -10,15 +10,18 @@ import (
 )
 
 type flowExpansion struct {
-	definitions map[string]WorkflowActivity
-	nodes       []WorkflowActivity
-	previous    []string
-	block       string
+	recoveryPath   string
+	declaredInputs []string
+	definitions    map[string]WorkflowActivity
+	nodes          []WorkflowActivity
+	previous       []string
+	block          string
 }
 
 type flowScope struct {
 	stop      *string
-	refs      map[string]string
+	refs      map[string]flowOutput
+	exports   map[string]string
 	guards    string
 	path      string
 	iteration int
@@ -27,13 +30,19 @@ type flowScope struct {
 	env       map[string]string
 }
 
+type flowOutput struct {
+	path     string
+	producer string
+}
+
 func expandFlow(spec WorkflowSpec, shared []WorkflowActivity) ([]WorkflowActivity, error) {
 	block := shared[0]
 	exp := flowExpansion{definitions: map[string]WorkflowActivity{}, previous: block.DependsOn, block: block.Name}
+	exp.declaredInputs = block.DependsOn
 	for _, activity := range spec.Activities {
 		exp.definitions[activity.Name] = activity
 	}
-	scope := flowScope{refs: map[string]string{}, path: "s"}
+	scope := flowScope{refs: map[string]flowOutput{}, path: "s"}
 	if err := exp.sequence(spec.Flow.Steps, scope); err != nil {
 		return nil, err
 	}
@@ -130,6 +139,7 @@ func (exp *flowExpansion) repeat(step Step, scope flowScope) error {
 		}
 		if r.Until != nil {
 			inner.path += "u"
+			inner.exports = r.Outputs
 			exp.add(*r.Until, inner, "until")
 
 			// Only the preceding iteration is needed. A skipped condition stops the next iteration.
@@ -152,6 +162,9 @@ func (exp *flowExpansion) add(call Step, scope flowScope, role string) {
 		a.Name += fmt.Sprintf("-i%d", scope.iteration)
 	}
 	a.DependsOn = exp.previous
+	if a.Metadata["isolatedActivity"] == true {
+		a.DependsOn = uniqueParents(a.DependsOn, exp.declaredInputs)
+	}
 	metadata := maps.Clone(a.Metadata)
 	a.Metadata = map[string]any{
 		"flowActivity": call.Activity, "flowBlock": exp.block, "flowRole": role,
@@ -159,6 +172,10 @@ func (exp *flowExpansion) add(call Step, scope flowScope, role string) {
 		"flowInputs": call.Inputs, "flowOutputs": a.Outputs, "flowScript": a.Run,
 	}
 	recordGeneratedCalls(a, call)
+	if call.recovery != nil {
+		a.Run = exp.recoveryScript(call.recovery, scope.path, a.Run)
+		a.Metadata["flowBranch"] = call.recovery.phase
+	}
 	for key, value := range metadata {
 		if !strings.HasPrefix(key, "flow") {
 			a.Metadata[key] = value
@@ -183,9 +200,7 @@ func (exp *flowExpansion) add(call Step, scope flowScope, role string) {
 	}
 	fmt.Fprintf(&script, "export AKOFLOW_ITERATION=%d\n", scope.iteration)
 	fmt.Fprintf(&script, "mkdir -p flow-files/%s\ncd flow-files/%s\n", scope.path, scope.path)
-	for _, key := range slices.Sorted(maps.Keys(a.Inputs)) {
-		fmt.Fprintf(&script, "cp \"$root/flow-files/%s\" %s\n", scope.refs[call.Inputs[key]], a.Inputs[key].Path)
-	}
+	scope.bindInputs(&script, &a, call)
 	for _, key := range slices.Sorted(maps.Keys(a.Outputs)) {
 		file := a.Outputs[key].Path
 		if !inputPath(a.Inputs, file) {
@@ -210,12 +225,43 @@ func (exp *flowExpansion) add(call Step, scope flowScope, role string) {
 		file := a.Outputs[key].Path
 		fmt.Fprintf(&script, "test -f %s || exit 2\n", file)
 		if call.ID != "" {
-			scope.refs["steps."+call.ID+".outputs."+key] = scope.path + "/" + file
+			scope.refs["steps."+call.ID+".outputs."+key] = flowOutput{path: scope.path + "/" + file, producer: a.Name}
 		}
 	}
+	scope.exportRepeatOutputs(&script, &a)
 	a.Command = domain.ActivityCommand{Executable: a.Command.Executable, Entrypoint: "bash", Arguments: []string{"-c", script.String()}}
 	exp.nodes = append(exp.nodes, a)
 	exp.previous = []string{a.Name}
+}
+
+func (scope flowScope) bindInputs(script *strings.Builder, activity *WorkflowActivity, call Step) {
+	for _, key := range slices.Sorted(maps.Keys(activity.Inputs)) {
+		source := scope.refs[call.Inputs[key]]
+		if activity.Metadata["isolatedActivity"] == true {
+			activity.DependsOn = uniqueParents(activity.DependsOn, []string{source.producer})
+		}
+		fmt.Fprintf(script, "cp \"$root/flow-files/%s\" %s\n", source.path, activity.Inputs[key].Path)
+	}
+}
+
+// A repeat can stop before its final planned iteration. Its last executed
+// condition becomes the direct producer when the supervisor bypasses skipped
+// iterations. Publish only the named exports at the same path on each pass.
+func (scope flowScope) exportRepeatOutputs(script *strings.Builder, activity *WorkflowActivity) {
+	if activity.Metadata["isolatedActivity"] != true {
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(scope.exports)) {
+		ref := scope.exports[key]
+		source := scope.refs[ref]
+		if source.producer == activity.Name {
+			continue
+		}
+		activity.DependsOn = uniqueParents(activity.DependsOn, []string{source.producer})
+		file := ".ako-repeat-" + key
+		fmt.Fprintf(script, "cp \"$root/flow-files/%s\" %s\n", source.path, file)
+		scope.refs[ref] = flowOutput{path: scope.path + "/" + file, producer: activity.Name}
+	}
 }
 
 func inputPath(files map[string]FlowFile, path string) bool {

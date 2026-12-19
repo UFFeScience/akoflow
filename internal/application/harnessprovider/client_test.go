@@ -61,6 +61,32 @@ func TestOpenRouterAccount(t *testing.T) {
 	account(t, OpenRouter, "https://openrouter.ai/api/v1/models", "https://openrouter.ai/api/v1/chat/completions")
 }
 
+func TestOllamaDiscoveryDoesNotRegisterOrSendAPrompt(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	s := store{}
+	client := New(s)
+	client.ollamaURL = "http://127.0.0.1:11678"
+	calls := 0
+	client.http.Transport = mockTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.Method != http.MethodGet || req.URL.String() != client.ollamaURL+"/v1/models" || req.Header.Get("Authorization") != "" {
+			t.Fatal("unexpected request during discovery")
+		}
+		return response(200, `{"data":[{"id":"chat"}]}`), nil
+	})
+	if len(client.Providers()) == 0 || calls != 0 {
+		t.Fatal("ordinary listing probed an endpoint")
+	}
+	for _, p := range client.Discover(t.Context()) {
+		if p.ID == Ollama && (p.DetectedModels != 1 || p.Connected) {
+			t.Fatal("discovery must not implicitly connect the provider")
+		}
+	}
+	if calls != 1 || len(s) != 0 {
+		t.Fatal("discovery must probe only once and never save anything")
+	}
+}
+
 func account(t *testing.T, id, modelsURL, chatURL string) {
 	t.Helper()
 	ctx := t.Context()

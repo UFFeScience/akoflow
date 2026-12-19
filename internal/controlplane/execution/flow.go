@@ -127,7 +127,7 @@ func flowPredecessors(request ports.ExecutionRequest, activities map[string]doma
 	flowIDs := map[string]string{}
 	for activityID := range activities {
 		flowIDs[activities[activityID].Name] = activityID
-		predecessors[activityID] = workspaceProducers(request.Workflow, activityID)
+		predecessors[activityID] = activityPredecessors(request.Workflow, activityID, true)
 	}
 	return predecessors, flowIDs
 }

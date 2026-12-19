@@ -22,6 +22,7 @@ type Flow struct {
 	Steps     []Step            `json:"steps"`
 }
 type Step struct {
+	recovery  *recoveryCall
 	OnSuccess string `json:"onSuccess,omitempty"`
 	OperatorSpec
 	op            string

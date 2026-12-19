@@ -25,6 +25,11 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureWithAPI(t, nil)
+}
+
+func newFixtureWithAPI(t *testing.T, daemon http.Handler) *fixture {
+	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
 	directory := t.TempDir()
 	manager, err := mcpcontrol.New(mcpcontrol.Options{
@@ -36,6 +41,10 @@ func newFixture(t *testing.T) *fixture {
 	api := httpserver.SecureAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/akoflow-api/mcp/") {
 			manager.ControlHandler().ServeHTTP(w, r)
+			return
+		}
+		if daemon != nil {
+			daemon.ServeHTTP(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

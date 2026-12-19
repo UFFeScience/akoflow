@@ -48,7 +48,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"profiles": harness.Profiles(), "presets": presets, "runs": runs,
-		"supportsGoalLoop":    true,
+		"supportsGoalLoop": true, "supportsIsolatedActivities": true,
 		"supportsReviewSteps": true, "supportsContainers": true, "supportsCommandEdits": true, "supportsStepRevision": true,
 	})
 }
@@ -243,12 +243,19 @@ func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request, target
 		return nil, err
 	}
 	modes := map[string]bool{}
+	isolated := r.Mode == "execute" && len(r.Containers) > 0
 	for _, runtime := range env.Runtimes {
+		if isolated && !runtime.Driver.SupportsIsolatedActivities() {
+			continue
+		}
 		if r.Mode == "compose" || r.Mode == "execute" && runtime.Mode == domain.RuntimeModeExecution || r.Mode == "simulate" && runtime.Mode == domain.RuntimeModeSimulation {
 			modes[runtime.ID] = true
 		}
 	}
 	if len(modes) == 0 {
+		if isolated {
+			return nil, errors.New("generated activities need an environment with local, SSH or cloud Docker execution")
+		}
 		return nil, errors.New("choose an environment compatible with the requested mode")
 	}
 	enabled := map[string]bool{}

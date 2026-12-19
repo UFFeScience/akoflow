@@ -17,10 +17,11 @@ import (
 
 func (c *Client) Models(ctx context.Context, id string) ([]string, error) {
 	if cli, ok := localAgentByID(id); ok {
-		if _, err := cli.detect(ctx); err != nil {
+		file, err := cli.detect(ctx)
+		if err != nil {
 			return nil, err
 		}
-		return slices.Clone(cli.models), nil
+		return cli.availableModels(file), nil
 	}
 	conn, err := c.load(id)
 	if err != nil {

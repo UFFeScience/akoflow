@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -48,12 +49,17 @@ func (m *Manager) probe(w http.ResponseWriter, r *http.Request) {
 	}
 	defer session.Close()
 	count := 0
-	for _, err := range session.Tools(ctx, nil) {
+	var harnessTools []string
+	for tool, err := range session.Tools(ctx, nil) {
 		if err != nil {
 			fail(w, 502, "MCP tool discovery failed")
 			return
 		}
 		count++
+		switch tool.Name {
+		case "list_harness_providers", "list_harness_models", "start_harness":
+			harnessTools = append(harnessTools, tool.Name)
+		}
 	}
 	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "get_instance", Arguments: map[string]any{}})
 	if err != nil || result.IsError {
@@ -67,9 +73,12 @@ func (m *Manager) probe(w http.ResponseWriter, r *http.Request) {
 		_ = m.persistLocked()
 	}
 	m.mu.Unlock()
+	checks := []string{"Credential accepted", "MCP handshake completed", "Tools discovered", "Daemon identity read"}
+	if len(harnessTools) > 0 {
+		checks = append(checks, "Harness tools discovered ("+strings.Join(harnessTools, ", ")+")")
+	}
 	writeJSON(w, 200, map[string]any{
 		"healthy": true, "toolCount": count, "protocolVersion": session.InitializeResult().ProtocolVersion,
-		"serverName": "akoflow", "checkedAt": now,
-		"checks": []string{"Credential accepted", "MCP handshake completed", "Tools discovered", "Daemon identity read"},
+		"serverName": "akoflow", "checkedAt": now, "checks": checks,
 	})
 }

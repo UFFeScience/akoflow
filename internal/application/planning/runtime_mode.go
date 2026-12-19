@@ -11,6 +11,7 @@ import (
 // HarnessRuntimeMode is an opt-in constraint on a planning session. Normal
 // sessions stay mode-independent and can be used to compare placements.
 const HarnessRuntimeMode = "harnessRuntimeMode"
+const HarnessIsolated = "harnessIsolated"
 
 // Both initial estimates and the queued scheduler read the same constraint.
 // Environment versions are scoped separately so a binding on another version
@@ -33,12 +34,16 @@ func (s *Coordinator) sessionResources(ctx context.Context, session domain.Plann
 	}
 	type binding struct{ versionID, resourceID string }
 	allowed := map[binding]bool{}
+	isolated, _ := session.Configuration[HarnessIsolated].(bool)
 	for _, env := range definitions {
 		if !slices.Contains(scope.EnvironmentVersionIDs, env.Version.ID) {
 			continue
 		}
 		compatible := map[string]bool{}
 		for _, runtime := range env.Runtimes {
+			if isolated && !runtime.Driver.SupportsIsolatedActivities() {
+				continue
+			}
 			if string(runtime.Mode) == mode && runtime.ID != "" {
 				compatible[runtime.ID] = true
 			}

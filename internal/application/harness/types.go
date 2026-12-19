@@ -25,7 +25,7 @@ type Request struct {
 	GoalLoop bool `json:"goalLoop,omitempty"`
 	// Explicit authorization for this run to execute generated commands in the selected environment without step approval. Requires goalLoop.
 	Autonomous bool `json:"autonomous,omitempty"`
-	// Exact OCI image references. Omit workflowId and activities. For real execution use reviewSteps or explicitly authorize autonomous execution.
+	// Allowed OCI images. Each generated activity has its own offline container and only direct parents' outputs. Omit workflowId and activities. Review steps or authorize autonomous execution.
 	Containers []string `json:"containers,omitempty"`
 	// Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.
 	ReviewSteps bool `json:"reviewSteps,omitempty"`
@@ -45,7 +45,7 @@ type Request struct {
 	Goal string `json:"goal"`
 	// builtin, ollama, opencode, openrouter, or a codex or claude CLI installed on the daemon host.
 	Provider string `json:"provider"`
-	// Choose an ID from list_harness_models. Omit for builtin.
+	// Confirm an ID from list_harness_models. list_harness_providers includes the optional default. Omit for builtin.
 	Model string `json:"model,omitempty"`
 	// Active workflow ID or builtin.demo or builtin.decision.
 	WorkflowID string `json:"workflowId,omitempty"`
@@ -64,6 +64,8 @@ type Request struct {
 }
 
 type Run struct {
+	IsolatedActivities   bool      `json:"isolatedActivities,omitempty"`
+	BlockedReason        string    `json:"blockedReason,omitempty"`
 	EnvironmentVersionID string    `json:"environmentVersionId,omitempty"`
 	ID                   string    `json:"id"`
 	Request              Request   `json:"request"`
@@ -149,10 +151,11 @@ type Action struct {
 }
 
 type Decision struct {
-	Flow    json.RawMessage `json:"flow,omitempty"`
-	Reason  string          `json:"reason"`
-	Actions []Action        `json:"actions"`
-	Done    bool            `json:"done"`
+	BlockedReason string          `json:"blockedReason,omitempty"`
+	Flow          json.RawMessage `json:"flow,omitempty"`
+	Reason        string          `json:"reason"`
+	Actions       []Action        `json:"actions"`
+	Done          bool            `json:"done"`
 }
 
 type History struct {
@@ -164,30 +167,31 @@ type History struct {
 }
 
 type State struct {
-	flowNames         map[string]bool
-	GoalLoop          bool            `json:"goalLoop,omitempty"`
-	CheckOnly         bool            `json:"checkOnly,omitempty"`
-	Tools             []Tool          `json:"tools,omitempty"`
-	Operators         bool            `json:"operators,omitempty"`
-	PreviousFlow      json.RawMessage `json:"previousFlow,omitempty"`
-	Feedback          string          `json:"feedback,omitempty"`
-	PreviousProposal  []Action        `json:"previousProposal,omitempty"`
-	Containers        []string        `json:"containers,omitempty"`
-	Context           string          `json:"context,omitempty"`
-	EstimatedCostLeft *float64        `json:"estimatedCostLeft,omitempty"`
-	RequiredPath      []string        `json:"requiredPath,omitempty"`
-	RequiredActivity  string          `json:"requiredActivity,omitempty"`
-	MaxPerTemplate    int             `json:"maxPerTemplate"`
-	Goal              string          `json:"goal"`
-	Profile           Profile         `json:"profile"`
-	Mode              string          `json:"mode"`
-	Catalog           []Template      `json:"catalog"`
-	Capacity          []Capacity      `json:"capacity"`
-	History           []History       `json:"history"`
-	StepsLeft         int             `json:"stepsLeft"`
-	ActivitiesLeft    int             `json:"activitiesLeft"`
-	SecondsLeft       int             `json:"secondsLeft"`
-	Correction        string          `json:"correction,omitempty"`
+	IsolatedActivities bool `json:"isolatedActivities,omitempty"`
+	flowNames          map[string]bool
+	GoalLoop           bool            `json:"goalLoop,omitempty"`
+	CheckOnly          bool            `json:"checkOnly,omitempty"`
+	Tools              []Tool          `json:"tools,omitempty"`
+	Operators          bool            `json:"operators,omitempty"`
+	PreviousFlow       json.RawMessage `json:"previousFlow,omitempty"`
+	Feedback           string          `json:"feedback,omitempty"`
+	PreviousProposal   []Action        `json:"previousProposal,omitempty"`
+	Containers         []string        `json:"containers,omitempty"`
+	Context            string          `json:"context,omitempty"`
+	EstimatedCostLeft  *float64        `json:"estimatedCostLeft,omitempty"`
+	RequiredPath       []string        `json:"requiredPath,omitempty"`
+	RequiredActivity   string          `json:"requiredActivity,omitempty"`
+	MaxPerTemplate     int             `json:"maxPerTemplate"`
+	Goal               string          `json:"goal"`
+	Profile            Profile         `json:"profile"`
+	Mode               string          `json:"mode"`
+	Catalog            []Template      `json:"catalog"`
+	Capacity           []Capacity      `json:"capacity"`
+	History            []History       `json:"history"`
+	StepsLeft          int             `json:"stepsLeft"`
+	ActivitiesLeft     int             `json:"activitiesLeft"`
+	SecondsLeft        int             `json:"secondsLeft"`
+	Correction         string          `json:"correction,omitempty"`
 }
 
 type Journal interface {

@@ -65,6 +65,7 @@ func (c *Coordinator) Start(ctx context.Context, r Request, t Task) (Run, error)
 	}
 	now := time.Now().UTC()
 	run := Run{ID: uuid.NewString(), CreatedAt: now, UpdatedAt: now, Status: "running", Request: r, Steps: []Step{}}
+	run.IsolatedActivities = len(r.Containers) != 0
 	run.EnvironmentVersionID = t.EnvironmentVersionID
 	if err = c.Save(ctx, run); err != nil {
 		return Run{}, err
@@ -157,7 +158,8 @@ func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, sa
 	}
 	defer agent.Close()
 	s := State{
-		GoalLoop: r.Request.GoalLoop, Tools: t.Tools,
+		IsolatedActivities: r.IsolatedActivities,
+		GoalLoop:           r.Request.GoalLoop, Tools: t.Tools,
 		Operators:        t.CompileFlow != nil && wantsOperators(r.Request),
 		Containers:       r.Request.Containers,
 		Context:          r.Request.Context,
@@ -239,7 +241,7 @@ func (s State) choose(agent Agent, run *Run, compile CompileFlow) (Step, bool, e
 		return Step{}, false, err
 	}
 	s.RequiredPath = path
-	for range 3 {
+	for attempt := range 3 {
 		d, err := agent.Decide(s)
 		if err != nil && !errors.Is(err, ErrFormat) {
 			return Step{}, false, err
@@ -247,10 +249,25 @@ func (s State) choose(agent Agent, run *Run, compile CompileFlow) (Step, bool, e
 		var nodes []Activity
 		var flow *FlowPlan
 		if err == nil {
+			var reason string
+			reason, err = s.blockedDecision(d, attempt == 2)
+			if err == nil && reason != "" {
+				run.BlockedReason = reason
+				if s.CheckOnly {
+					run.Steps[len(run.Steps)-1].Assessment = reason
+				}
+				return Step{}, false, errGoalUnconfirmed
+			}
+		}
+		if err == nil {
 			err = s.validateAssessment(d)
 		}
 		if err == nil {
 			nodes, err = s.Expand(d)
+			if errors.Is(err, errExternalInput) && s.Feedback == "" {
+				run.BlockedReason = err.Error()
+				return Step{}, false, errGoalUnconfirmed
+			}
 		}
 		if err == nil && len(d.Flow) != 0 && string(d.Flow) != "null" {
 			flow, err = s.prepareFlow(run, d, nodes, compile)

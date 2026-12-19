@@ -31,7 +31,7 @@ func validatePlannedPrecedence(request ports.ExecutionRequest) error {
 			return fmt.Errorf("unknown planned predecessor %q", id)
 		}
 		state[id] = 1
-		predecessors := workspaceProducers(request.Workflow, id)
+		predecessors := activityPredecessors(request.Workflow, id, true)
 		if predecessor, exists := previous[id]; exists {
 			predecessors = append(predecessors, predecessor)
 		}

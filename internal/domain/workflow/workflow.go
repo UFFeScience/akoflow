@@ -108,6 +108,14 @@ type Activity struct {
 	Metadata          map[string]any       `json:"metadata,omitempty"`
 }
 
+// Isolated activities run in their own container with only the outputs
+// selected from their immediate predecessors. Persist this with the DAG so
+// standalone executions use the same boundaries as incremental batches.
+func (a Activity) Isolated() bool {
+	isolated, _ := a.Metadata["isolatedActivity"].(bool)
+	return isolated
+}
+
 func (a Activity) Supports(capability ActivityCapability) bool {
 	for _, supported := range a.Capabilities {
 		if supported == capability {
@@ -140,6 +148,13 @@ func (a Activity) Validate() error {
 		return fmt.Errorf("activity %q must be a service or interactive to support interactive execution", a.ID)
 	}
 	return nil
+}
+
+// OrderOnly limits concurrency without granting access to another lane.
+const OrderOnly = "order-only"
+
+func (d ActivityDependency) TransfersWorkspace() bool {
+	return d.Type != OrderOnly
 }
 
 type ActivityDependency struct {

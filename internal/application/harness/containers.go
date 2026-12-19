@@ -1,7 +1,9 @@
 package harness
 
 import (
+	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +14,40 @@ import (
 )
 
 var activityName = regexp.MustCompile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+var errExternalInput = errors.New("The proposed download requires network access. Provide the source data in an allowed image or include a small input in the context, then retry.")
+
+// Catch common impossible downloads before queuing them. Isolation itself
+// is enforced by Docker independently of the command or the interpreter.
+func offlineDownload(command string) bool {
+	file, err := syntax.NewParser(syntax.Variant(syntax.LangPOSIX)).Parse(strings.NewReader(command), "")
+	if err != nil {
+		return false
+	}
+	found := false
+	syntax.Walk(file, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if found || !ok || len(call.Args) < 2 {
+			return !found
+		}
+		args := call.Args
+		if slices.Contains([]string{"command", "busybox"}, path.Base(outputLiteral(args[0]))) {
+			args = args[1:]
+		}
+		switch path.Base(outputLiteral(args[0])) {
+		case "curl", "wget", "aria2c":
+			for _, arg := range args[1:] {
+				value := strings.ToLower(outputLiteral(arg))
+				if strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "ftp://") {
+					found = true
+					break
+				}
+			}
+		}
+		return !found
+	})
+	return found
+}
 
 func (r Request) validateContainers() error {
 	if len(r.Containers) > 100 {
@@ -81,6 +117,9 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 		}
 		if !validCommand(a.Command) {
 			return nil, fmt.Errorf("provide a valid POSIX sh command of 1–4096 bytes without hidden control characters")
+		}
+		if s.IsolatedActivities && offlineDownload(a.Command) {
+			return nil, errExternalInput
 		}
 		count := a.Repeat
 		if count == 0 {

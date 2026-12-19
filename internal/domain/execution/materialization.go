@@ -228,6 +228,7 @@ type DataTransferPlan struct {
 	Route              TransferRoute    `json:"route,omitempty"`
 	SyncWorkspace      bool             `json:"syncWorkspace,omitempty"`
 
+	OutputsOnly              bool             `json:"outputsOnly,omitempty"`
 	ExpectedWorkspaceEntries []WorkspaceEntry `json:"expectedWorkspaceEntries,omitempty"`
 }
 type DataTransferRun struct {

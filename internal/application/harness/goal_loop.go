@@ -3,10 +3,28 @@ package harness
 import (
 	"errors"
 	"slices"
+	"strings"
 )
 
 var ErrBatchFailed = errors.New("failed during native execution")
 var errGoalUnconfirmed = errors.New("goal not confirmed")
+
+// An unsatisfied input is distinct from a malformed decision. Retrying the
+// same search in another empty workspace cannot supply the missing file.
+func (s State) blockedDecision(d Decision, lastAttempt bool) (string, error) {
+	reason := strings.TrimSpace(d.BlockedReason)
+	if reason == "" && s.IsolatedActivities && !s.CheckOnly && len(d.Actions) == 0 && (!d.Done || s.GoalLoop && lastAttempt) {
+		reason = strings.TrimSpace(d.Reason)
+	}
+	if reason == "" {
+		return "", nil
+	}
+	if !s.IsolatedActivities || s.Feedback != "" || len(d.Actions) > 0 || len(d.Flow) > 0 ||
+		len(reason) > 1500 || strings.IndexFunc(reason, invalidCommandRune) >= 0 || d.Done && d.BlockedReason != "" {
+		return "", errors.New("give a short blockedReason only when no action is possible, omit flow and set done=false")
+	}
+	return reason, nil
+}
 
 func (s *State) observe(step Step) {
 	h := History{Activities: step.Activities, Observation: step.Observation, Failed: step.Status == "failed"}.forModel()
@@ -36,10 +54,18 @@ func (s *State) observe(step Step) {
 	}
 	if s.GoalLoop {
 		h.Evidence = step.Evidence
+		internal := make(map[string]bool)
+		if s.IsolatedActivities && step.Flow != nil {
+			for _, n := range step.Flow.Nodes {
+				for _, parent := range n.DependsOn {
+					internal[parent] = true
+				}
+			}
+		}
 		for i, node := range h.Activities {
 			h.Activities[i].OutputFiles = nil
 			for _, e := range h.Evidence {
-				if h.Failed || step.Flow == nil && node.Name != e.Name {
+				if h.Failed || internal[e.Name] || step.Flow == nil && node.Name != e.Name {
 					continue
 				}
 				for _, f := range e.Files {
@@ -64,7 +90,7 @@ func (s State) validateAssessment(d Decision) error {
 		return errors.New("assess the latest result only. Omit actions and set done according to the evidence")
 	}
 	if s.GoalLoop && !s.CheckOnly && len(d.Actions) == 0 {
-		return errors.New("propose a new action to address the remaining goal or correct a failed batch")
+		return errors.New("propose the next activity, or return actions=[] and done=false with the reason if a required input or tool is unavailable")
 	}
 	return nil
 }

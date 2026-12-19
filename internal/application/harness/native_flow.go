@@ -15,6 +15,7 @@ type FlowPlan struct {
 }
 
 type FlowNode struct {
+	OrderOnly []string `json:"orderOnly,omitempty"`
 	Calls     []string `json:"calls,omitempty"`
 	Name      string   `json:"name"`
 	Script    string   `json:"script"`

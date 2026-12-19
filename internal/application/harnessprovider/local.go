@@ -39,8 +39,9 @@ func localAgentByID(id string) (localAgent, bool) {
 }
 
 type executable struct {
-	path string
-	info os.FileInfo
+	path      string
+	info      os.FileInfo
+	modelHelp string
 }
 
 func (cli localAgent) executable() (executable, bool) {
@@ -52,7 +53,7 @@ func (cli localAgent) executable() (executable, bool) {
 	if err != nil || !info.Mode().IsRegular() {
 		return executable{}, false
 	}
-	return executable{path, info}, true
+	return executable{path: path, info: info}, true
 }
 
 func (file executable) matches(cli localAgent) bool {
@@ -89,16 +90,17 @@ func (cli localAgent) detect(ctx context.Context) (executable, error) {
 			return executable{}, fmt.Errorf("update %s on the AkôFlow daemon machine to support restricted planning", cli.name)
 		}
 	}
+	file.modelHelp = modelOption(help)
 	return file, nil
 }
 
 func (cli localAgent) bind(ctx context.Context, model string) (func(context.Context, string, string) (string, error), error) {
-	if !slices.Contains(cli.models, model) {
-		return nil, fmt.Errorf("select an available model for %s", cli.name)
-	}
 	file, err := cli.detect(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if model != "default" && !slices.Contains(cli.availableModels(file), model) {
+		return nil, fmt.Errorf("select an available model for %s", cli.name)
 	}
 	return func(ctx context.Context, system, prompt string) (string, error) {
 		if !file.matches(cli) {

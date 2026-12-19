@@ -60,6 +60,15 @@ func TestSessionResourcesRestrictOnlyModeBoundSessions(t *testing.T) {
 	resources, err = coordinator.sessionResources(ctx, session, scope, nil)
 	require.NoError(t, err)
 	require.Equal(t, []domain.Resource{all[0], all[2]}, resources)
+	config[HarnessIsolated] = true
+	definitions[0].Runtimes[0].Driver = domain.RuntimeDriverSlurm
+	_, err = coordinator.sessionResources(ctx, session, scope, definitions)
+	require.ErrorContains(t, err, "no schedulable resources")
+	definitions[0].Runtimes[0].Driver = domain.RuntimeDriverLocal
+	resources, err = coordinator.sessionResources(ctx, session, scope, definitions)
+	require.NoError(t, err)
+	require.Equal(t, []domain.Resource{all[0], all[2]}, resources)
+	delete(config, HarnessIsolated)
 	config[HarnessRuntimeMode] = "simulation"
 	coordinator.Environments = nil
 	resources, err = coordinator.sessionResources(ctx, session, scope, definitions)

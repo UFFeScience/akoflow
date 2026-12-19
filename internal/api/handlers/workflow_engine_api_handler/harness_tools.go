@@ -59,6 +59,7 @@ func generatedScript(node harness.Activity) requests.WorkflowActivity {
 	script := requests.WorkflowActivity{
 		Name: node.Name, Image: node.Image, Run: node.Command,
 		CPULimit: "1", MemoryLimit: "256Mi",
+		Metadata: map[string]any{"isolatedActivity": true},
 	}
 	if node.Tool == "" {
 		return script
@@ -69,7 +70,7 @@ func generatedScript(node harness.Activity) requests.WorkflowActivity {
 		if image != "" && a.Name == node.Tool && a.Image == image {
 			script.CPULimit = a.CPULimit
 			script.MemoryLimit = a.MemoryLimit
-			script.Metadata = map[string]any{"activityPreset": a.Name}
+			script.Metadata["activityPreset"] = a.Name
 			break
 		}
 	}

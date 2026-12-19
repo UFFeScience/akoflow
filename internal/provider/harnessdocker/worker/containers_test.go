@@ -192,3 +192,16 @@ func TestGoalLoopAssessmentIsSeparateFromGeneration(t *testing.T) {
 	require.NotContains(t, string(raw), "python")
 	require.NotContains(t, string(raw), "ignore-me")
 }
+
+func TestIsolatedPromptDeclaresExecutionScope(t *testing.T) {
+	s := snapshot{Containers: []string{"alpine:3.20"}, IsolatedActivities: true, GoalLoop: true}
+	for _, feedback := range []string{"", "split the operations"} {
+		s.Feedback = feedback
+		rules := modelRequest(s, nil)["system"].(string)
+		require.Contains(t, rules, "ONE fresh container")
+		require.Contains(t, rules, "direct parents")
+		require.Contains(t, rules, "Never invent scientific records")
+		require.Contains(t, rules, "network access")
+		require.Equal(t, feedback == "", strings.Contains(rules, missingInputInstruction))
+	}
+}

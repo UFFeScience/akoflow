@@ -52,6 +52,9 @@ func planFlow(spec WorkflowSpec) ([]WorkflowActivity, error) {
 	var nodes []WorkflowActivity
 	for _, a := range spec.Activities {
 		if calls[a.Name] || spec.Flow.Name == "" {
+			if spec.Flow.Placement == "shared" && a.Metadata["isolatedActivity"] == true {
+				return nil, fmt.Errorf("isolated activities require perActivity placement")
+			}
 			if spec.Flow.Placement != "shared" {
 				a.CPULimit, a.MemoryLimit, a.ResourceSelector = "", "", ""
 				a.Command.Executable = nil

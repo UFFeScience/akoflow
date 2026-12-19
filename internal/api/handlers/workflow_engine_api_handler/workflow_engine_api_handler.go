@@ -3015,7 +3015,7 @@ func recoveryProducerIDs(workflow domain.WorkflowVersion, activityID string) []s
 		}
 	}
 	for _, dependency := range workflow.Dependencies {
-		if dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
+		if dependency.TransfersWorkspace() && dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
 			seen[dependency.DependsOnActivityID] = true
 			result = append(result, dependency.DependsOnActivityID)
 		}

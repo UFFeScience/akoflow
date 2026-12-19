@@ -14,8 +14,10 @@ func (h *Handler) harnessRecordedInputs(ctx context.Context, full domain.Workflo
 	inputs := map[string][]ports.RecordedWorkspaceInput{}
 	sources := map[string]map[string][]domain.ActivityWorkspace{}
 	names := map[string]string{}
+	isolated := map[string]bool{}
 	for _, activity := range full.Activities {
 		names[activity.ID] = activity.Name
+		isolated[activity.ID] = activity.Isolated()
 	}
 	for _, consumer := range ids {
 		seen := map[[2]string]bool{}
@@ -41,12 +43,20 @@ func (h *Handler) harnessRecordedInputs(ctx context.Context, full domain.Workflo
 					return nil, fmt.Errorf("workspace inventory for activity %q in run %s is incomplete", name, runID)
 				}
 				key := [2]string{runID, source.ActivityID}
-				if len(source.Manifest.Final) == 0 || seen[key] {
+				entries := source.Manifest.Final
+				if isolated[consumer] {
+					outputs, err := source.DependencyOutputs(runID, source.ActivityID)
+					if err != nil {
+						return nil, err
+					}
+					entries = outputs
+				}
+				if len(entries) == 0 || seen[key] {
 					continue
 				}
 				seen[key] = true
 				inputs[consumer] = append(inputs[consumer], ports.RecordedWorkspaceInput{
-					RunID: runID, ProducerActivityID: source.ActivityID, Entries: source.Manifest.Final,
+					RunID: runID, ProducerActivityID: source.ActivityID, Entries: entries, OutputsOnly: isolated[consumer],
 				})
 			}
 		}

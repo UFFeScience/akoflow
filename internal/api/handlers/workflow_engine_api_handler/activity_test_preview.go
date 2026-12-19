@@ -169,7 +169,11 @@ func describeActivityTest(workflow domain.WorkflowVersion, runID, activityID str
 		Inputs: []activityTestInput{}, Missing: []string{}}
 	producers := recoveryProducerIDs(workflow, activityID)
 	reusable := make(map[string]bool)
-	recorded := make(map[string][]domain.WorkspaceEntry)
+	recorded := make(map[string]domain.ActivityWorkspace)
+	isolated := make(map[string]bool, len(workflow.Activities))
+	for _, activity := range workflow.Activities {
+		isolated[activity.ID] = activity.Isolated()
+	}
 	candidates := make(map[domain.WorkspaceEntry]string)
 	if manifest == nil {
 		preview.Missing = append(preview.Missing, "The attempt has no recorded input snapshot.")
@@ -179,16 +183,26 @@ func describeActivityTest(workflow domain.WorkflowVersion, runID, activityID str
 			(workspace.State != domain.WorkspaceSealed && workspace.State != domain.WorkspaceReleasable) {
 			continue
 		}
-		for _, producer := range producers {
-			if producer != workspace.ActivityID || !matchesAttemptInputs(workspace, manifest) {
+		producer := workspace.ActivityID
+		if !slices.Contains(producers, producer) || int64(len(workspace.Manifest.Final)) != workspace.FileCount {
+			continue
+		}
+		entries := workspace.Manifest.Final
+		if isolated[activityID] {
+			outputs, err := workspace.DependencyOutputs(runID, producer)
+			if err != nil {
 				continue
 			}
-			reusable[producer] = true
-			recorded[producer] = workspace.Manifest.Final
-			for _, entry := range workspace.Manifest.Final {
-				if existing, ok := candidates[entry]; !ok || producer < existing {
-					candidates[entry] = producer
-				}
+			entries = outputs
+		}
+		if !matchesAttemptInputs(entries, manifest) {
+			continue
+		}
+		reusable[producer] = true
+		recorded[producer] = workspace
+		for _, entry := range entries {
+			if existing, ok := candidates[entry]; !ok || producer < existing {
+				candidates[entry] = producer
 			}
 		}
 	}
@@ -207,9 +221,14 @@ func describeActivityTest(workflow domain.WorkflowVersion, runID, activityID str
 	preview.recorded = make(map[string][]ports.RecordedWorkspaceInput)
 	for _, consumer := range graph.RunActivityIDs {
 		for _, producer := range recoveryProducerIDs(workflow, consumer) {
-			if entries := recorded[producer]; len(entries) > 0 && slices.Contains(graph.ReuseActivityIDs, producer) {
+			workspace := recorded[producer]
+			entries := workspace.Manifest.Final
+			if isolated[consumer] {
+				entries = workspace.Manifest.Outputs
+			}
+			if len(entries) > 0 && slices.Contains(graph.ReuseActivityIDs, producer) {
 				preview.recorded[consumer] = append(preview.recorded[consumer], ports.RecordedWorkspaceInput{
-					ProducerActivityID: producer, Entries: entries,
+					ProducerActivityID: producer, Entries: entries, OutputsOnly: isolated[consumer],
 				})
 			}
 		}
@@ -217,16 +236,15 @@ func describeActivityTest(workflow domain.WorkflowVersion, runID, activityID str
 	return preview, err
 }
 
-func matchesAttemptInputs(workspace domain.ActivityWorkspace, manifest *domain.ArtifactManifest) bool {
-	final := workspace.Manifest.Final
-	if manifest == nil || len(final) == 0 || int64(len(final)) != workspace.FileCount {
+func matchesAttemptInputs(entries []domain.WorkspaceEntry, manifest *domain.ArtifactManifest) bool {
+	if manifest == nil || len(entries) == 0 {
 		return false
 	}
 	inputs := make(map[domain.WorkspaceEntry]bool, len(manifest.InitialSnapshot))
 	for _, entry := range manifest.InitialSnapshot {
 		inputs[domain.WorkspaceEntry{Path: entry.Path, Digest: entry.Checksum, SizeBytes: entry.SizeBytes}] = true
 	}
-	for _, entry := range final {
+	for _, entry := range entries {
 		if entry.Digest == "" || !inputs[entry] {
 			return false
 		}

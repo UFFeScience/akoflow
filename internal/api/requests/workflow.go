@@ -3,6 +3,7 @@ package requests
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -166,6 +167,7 @@ type StoragePolicy struct {
 }
 
 type WorkflowActivity struct {
+	orderOnly         []string
 	authoredScript    *string
 	settings          string
 	Execution         *ExecutionSettings         `json:"execution,omitempty"`
@@ -285,9 +287,8 @@ func (request Workflow) buildDefinition(source []byte, templates []scheduleTempl
 			if !exists {
 				return domain.WorkflowDefinition{}, fmt.Errorf("activity %q depends on unknown activity %q", value.Name, predecessor)
 			}
-			definition.Version.Dependencies = append(definition.Version.Dependencies, domain.ActivityDependency{
-				ActivityID: activity.ID, DependsOnActivityID: predecessorID, Type: "control",
-			})
+			edge := value.precedence(activity.ID, predecessor, predecessorID)
+			definition.Version.Dependencies = append(definition.Version.Dependencies, edge)
 		}
 	}
 	for _, value := range request.Spec.DataDependencies {
@@ -305,6 +306,14 @@ func (request Workflow) buildDefinition(source []byte, templates []scheduleTempl
 		})
 	}
 	return definition, nil
+}
+
+func (a WorkflowActivity) precedence(id, parent, parentID string) domain.ActivityDependency {
+	edge := domain.ActivityDependency{ActivityID: id, DependsOnActivityID: parentID, Type: "control"}
+	if slices.Contains(a.orderOnly, parent) {
+		edge.Type = workflow.OrderOnly
+	}
+	return edge
 }
 
 func activityDomain(value WorkflowActivity, activityID, defaultImage, versionID, typeID string, index int) (domain.Activity, error) {

@@ -40,7 +40,9 @@ func (exp *flowExpansion) votes(step Step, scope flowScope) error {
 		width = len(step.fork)
 	}
 	start := exp.previous
+	isolated := exp.definitions[step.Activity].Metadata["isolatedActivity"] == true
 	tails := make([]string, width)
+	var votes []string
 	var tally strings.Builder
 	tally.WriteString("set -eu\nok=0\n")
 	for i, branch := range step.fork {
@@ -48,11 +50,15 @@ func (exp *flowExpansion) votes(step Step, scope flowScope) error {
 		child.path += fmt.Sprintf("v%d-", i)
 		child.refs = maps.Clone(scope.refs)
 		exp.previous = start
-		if i >= width {
+		if i >= width && !isolated {
 			exp.previous = []string{tails[i%width]}
 		}
 		exp.add(branch[0], child, "vote")
+		if i >= width && isolated {
+			orderBranch(exp.nodes[len(exp.nodes)-1:], []string{tails[i%width]})
+		}
 		tails[i%width] = exp.previous[0]
+		votes = append(votes, exp.previous[0])
 		fmt.Fprintf(&tally, "read -r vote < \"$AKOFLOW_ROOT/flow-files/%s/.ako-vote\"\nif [[ $vote == 0 ]];then ((++ok));fi\n", child.path)
 	}
 	fmt.Fprintf(&tally, "echo \"join $ok\"\n((ok >= %d))", step.Minimum)
@@ -60,6 +66,11 @@ func (exp *flowExpansion) votes(step Step, scope flowScope) error {
 	result.Run = tally.String()
 	exp.definitions[step.Activity] = result
 	exp.previous = tails
+	// An isolated voter cannot pass along an earlier voter's ballot. The
+	// tally must receive every ballot directly, even with bounded parallelism.
+	if isolated {
+		exp.previous = votes
+	}
 	exp.add(Step{Activity: step.Activity}, scope, "script")
 	return nil
 }

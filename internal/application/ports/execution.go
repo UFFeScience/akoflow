@@ -38,6 +38,7 @@ type ActivityTestSource struct {
 type RecordedWorkspaceInput struct {
 	RunID              string                  `json:"runId,omitempty"`
 	ProducerActivityID string                  `json:"producerActivityId"`
+	OutputsOnly        bool                    `json:"outputsOnly,omitempty"`
 	Entries            []domain.WorkspaceEntry `json:"entries"`
 }
 

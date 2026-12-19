@@ -66,14 +66,16 @@ echo AKOFLOW_METRIC value=$((seed + AKOFLOW_ITERATION))`
 	require.NotNil(t, proposal.Flow)
 	require.JSONEq(t, flow, string(proposal.Flow.Definition))
 	require.Len(t, proposal.Flow.Nodes, 2)
-	parent := "seed"
 	for i, node := range proposal.Flow.Nodes {
 		require.Equal(t, "trial", node.Script)
 		require.Equal(t, image, node.Image)
 		require.Equal(t, "repeat", node.Operator)
 		require.Equal(t, i+1, node.Iteration)
-		require.Equal(t, []string{parent}, node.DependsOn)
-		parent = node.Name
+		parents := []string{"seed"}
+		if i > 0 {
+			parents = append(parents, proposal.Flow.Nodes[i-1].Name)
+		}
+		require.ElementsMatch(t, parents, node.DependsOn)
 	}
 	approval := harness.Approval{Index: 2, Edits: []harness.CommandEdit{{Name: "trial", Command: reviewed}}}
 	api.call(t, "POST", path+"approve/", approval, 200, nil)
@@ -94,7 +96,10 @@ echo AKOFLOW_METRIC value=$((seed + AKOFLOW_ITERATION))`
 	api.call(t, "GET", "workflow-definitions/"+run.WorkflowID+"/", nil, 200, &saved)
 	require.Equal(t, step.VersionID, saved.Version.ID)
 	require.Len(t, saved.Version.Activities, 3)
-	require.Len(t, saved.Version.Dependencies, 2)
+	require.Len(t, saved.Version.Dependencies, 3)
+	for _, a := range saved.Version.Activities {
+		require.True(t, a.Isolated())
+	}
 	portable := requests.PortableWorkflow(saved)
 	definition, err := json.Marshal(portable.Spec.Flow)
 	require.NoError(t, err)

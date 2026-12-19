@@ -121,7 +121,7 @@ func routeOperation(node ast.Node) (operation, bool) {
 	}
 	pattern, _ := strconv.Unquote(literal.Value)
 	method, path, ok := strings.Cut(pattern, " ")
-	if !ok || path == "/akoflow-api/telemetry/consent" || path == "/akoflow-api/harness-providers/{provider}/credentials/" {
+	if !ok || path == "/akoflow-api/telemetry/consent" || path == "/akoflow-api/harness-providers/{provider}/credentials/" || path == "/akoflow-api/harness-providers/default/{$}" {
 		return operation{}, false
 	}
 	name := ""
@@ -151,6 +151,12 @@ func routeOperation(node ast.Node) (operation, bool) {
 	}
 	if name == "ListHarnesses" {
 		description += " Set query.workflowId to find runs that generated a saved workflow. The filter applies before the 100-run limit and excludes matches on the source catalog alone."
+	}
+	if name == "ListHarnessProviders" {
+		description += " Returns detected CLIs, connected accounts and defaultModel. Set query.discover to local to check for Ollama. Verify with list_harness_models. Pass explicit provider and model to start_harness."
+	}
+	if name == "StartHarness" {
+		description += " Use list_harness_providers and list_harness_models first. Each generated activity gets an isolated container with only direct dependency outputs. Review model use and execution permissions with the user."
 	}
 	if name == "ListActivityPresets" {
 		description += " Returns Ubuntu, Debian, Python, Java and R container starters. Copy each activity into spec.activities, give it a unique name and set dependsOn as needed. Preview with preview_workflow before creating."

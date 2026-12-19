@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/UFFeScience/akoflow/internal/application/ports"
@@ -76,7 +77,11 @@ func ProjectExecutionSubset(original ports.ExecutionRequest, runID string, mode 
 	return request, nil
 }
 
-func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, runID, activityID string) (domain.TransferLocation, error) {
+func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, input *ports.RecordedWorkspaceInput, isolated bool) (domain.TransferLocation, error) {
+	runID, activityID := input.RunID, input.ProducerActivityID
+	if (isolated || input.OutputsOnly) && !validIsolatedWorkspace(runID, activityID) {
+		return domain.TransferLocation{}, fmt.Errorf("invalid recorded workspace identity")
+	}
 	store := s.workspaceStore()
 	if store == nil {
 		return domain.TransferLocation{}, fmt.Errorf("recorded workspace storage is unavailable")
@@ -89,6 +94,20 @@ func (s *Supervisor) recordedWorkspaceSource(ctx context.Context, runID, activit
 		workspace.SealedAt == nil || workspace.LastError != "" ||
 		(workspace.State != domain.WorkspaceSealed && workspace.State != domain.WorkspaceReleasable) {
 		return domain.TransferLocation{}, fmt.Errorf("recorded workspace for %q is unavailable", activityID)
+	}
+	if isolated || input.OutputsOnly {
+		outputs, err := workspace.DependencyOutputs(runID, activityID)
+		if err != nil {
+			return domain.TransferLocation{}, err
+		}
+		expected := workspace.Manifest.Final
+		if input.OutputsOnly {
+			expected = outputs
+		}
+		if !slices.Equal(input.Entries, expected) {
+			return domain.TransferLocation{}, fmt.Errorf("recorded workspace inventory changed for %q", activityID)
+		}
+		input.OutputsOnly, input.Entries = true, outputs
 	}
 	stored, err := url.Parse(workspace.URI)
 	if err != nil || stored.Scheme == "" {

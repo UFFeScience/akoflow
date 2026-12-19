@@ -17,6 +17,9 @@ func TestGeneratedHarnessCanAuthorEveryEditorOperator(t *testing.T) {
 	for _, path := range paths {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			wf := harnessFlowFixture(t, "operators/"+filepath.Base(path))
+			for i := range wf.Spec.Activities {
+				wf.Spec.Activities[i].Metadata = map[string]any{"isolatedActivity": true}
+			}
 			want, err := wf.Domain()
 			require.NoError(t, err)
 			c := harnessCatalog{source: requests.WorkflowSpec{Namespace: "harness"}}
@@ -40,6 +43,7 @@ func TestGeneratedHarnessCanAuthorEveryEditorOperator(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, got.Version.Dependencies, len(want.Version.Dependencies))
 			for i, a := range got.Version.Activities {
+				require.True(t, a.Isolated())
 				require.Equal(t, want.Version.Activities[i].Name, a.Name)
 				require.Equal(t, a.Name, plan.Nodes[i].Name)
 				require.Equal(t, wf.Spec.Image, plan.Nodes[i].Image)
@@ -60,7 +64,7 @@ func TestGeneratedFlowPreservesEarlierActivitiesAndCannotInvokeTheirScripts(t *t
 	require.NoError(t, err)
 	require.Len(t, plan.Nodes, 2)
 	require.Equal(t, []string{"seed"}, plan.Nodes[0].DependsOn)
-	require.Equal(t, []string{plan.Nodes[0].Name}, plan.Nodes[1].DependsOn)
+	require.ElementsMatch(t, []string{"seed", plan.Nodes[0].Name}, plan.Nodes[1].DependsOn)
 	for _, bad := range []string{
 		`{"steps":[{"activity":"seed"},{"activity":"check"}]}`,
 		`{"dependsOn":["missing"],"steps":[{"activity":"check"}]}`,
@@ -82,7 +86,7 @@ func TestGeneratedFlowPreservesEarlierActivitiesAndCannotInvokeTheirScripts(t *t
 	require.Equal(t, "echo edited", def.Version.Activities[0].Metadata["flowScript"])
 }
 
-func TestCombinedOperatorMustPreserveImageAndAllowBoundedCallsOnly(t *testing.T) {
+func TestIsolatedOperatorsKeepEachImageAndAllowBoundedCallsOnly(t *testing.T) {
 	c := harnessCatalog{source: requests.WorkflowSpec{Namespace: "harness"}}
 	run := harness.Run{ID: "0123456789012345", Request: harness.Request{GoalLoop: true, Containers: []string{"bash:5.2", "ubuntu:24.04"}}}
 	scripts := []harness.Activity{
@@ -90,13 +94,16 @@ func TestCombinedOperatorMustPreserveImageAndAllowBoundedCallsOnly(t *testing.T)
 		{Name: "handle", Image: "ubuntu:24.04", Command: "echo recovered"},
 	}
 	flow := json.RawMessage(`{"steps":[{"operator":"try","steps":[{"activity":"attempt"}],"catch":[{"activity":"handle"}]}]}`)
-	_, err := c.compileDecision(&run, scripts, flow)
-	require.ErrorContains(t, err, "image")
-	scripts[1].Image = scripts[0].Image
 	plan, err := c.compileDecision(&run, scripts, flow)
 	require.NoError(t, err)
-	require.Len(t, plan.Nodes, 1)
-	require.Equal(t, []string{"attempt", "handle"}, plan.Nodes[0].Calls)
+	require.Len(t, plan.Nodes, 2)
+	for i, script := range scripts {
+		require.Equal(t, script.Name, plan.Nodes[i].Script)
+		require.Equal(t, script.Image, plan.Nodes[i].Image)
+		require.Empty(t, plan.Nodes[i].Calls)
+	}
+	_, err = c.compileDecision(&run, scripts, json.RawMessage(`{"steps":[{"operator":"quorum","mode":"race","steps":[{"activity":"attempt"},{"activity":"handle"}]}]}`))
+	require.ErrorContains(t, err, "first-result")
 	_, err = c.compileDecision(&run, scripts[:1], json.RawMessage(`{"steps":[{"operator":"foreach","mode":"file","file":"list","activity":"attempt"}]}`))
 	require.Error(t, err)
 	run.Steps = []harness.Step{{Activities: scripts, Flow: plan, Status: "completed", Index: 1}, {
@@ -106,11 +113,11 @@ func TestCombinedOperatorMustPreserveImageAndAllowBoundedCallsOnly(t *testing.T)
 	require.NoError(t, err)
 	def, err := wf.Domain()
 	require.NoError(t, err)
-	require.Len(t, def.Version.Activities, 2)
+	require.Len(t, def.Version.Activities, 3)
 	require.Equal(t, plan.Nodes[0].Name, def.Version.Activities[0].Name)
-	require.Equal(t, "verify", def.Version.Activities[1].Name)
-	require.Len(t, def.Version.Dependencies, 1)
-	require.Equal(t, def.Version.Activities[0].ID, def.Version.Dependencies[0].DependsOnActivityID)
+	require.Equal(t, "verify", def.Version.Activities[2].Name)
+	require.Len(t, def.Version.Dependencies, 2)
+	require.Equal(t, def.Version.Activities[1].ID, def.Version.Dependencies[1].DependsOnActivityID)
 	_, err = c.compileDecision(&run, scripts, flow)
 	require.ErrorContains(t, err, "already has a flow")
 }

@@ -23,11 +23,49 @@ func (h *Handler) harnessProviderAvailable(w http.ResponseWriter) bool {
 	return true
 }
 
-func (h *Handler) ListHarnessProviders(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) ListHarnessProviders(w http.ResponseWriter, r *http.Request) {
 	if !h.harnessProviderAvailable(w) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"providers": h.harnessProviders.Providers()})
+	choice, err := h.harnessProviders.Default()
+	if err != nil {
+		writeHarnessProviderError(w, err)
+		return
+	}
+	var providers []harnessprovider.Provider
+	if r.URL.Query().Get("discover") == "local" {
+		providers = h.harnessProviders.Discover(r.Context())
+	} else {
+		providers = h.harnessProviders.Providers()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"providers": providers, "defaultModel": choice})
+}
+
+func (h *Handler) SetHarnessDefault(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessProviderAvailable(w) {
+		return
+	}
+	if normalizedContentType(r.Header.Get("Content-Type")) != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, errors.New("submit model preferences as application/json"))
+		return
+	}
+	var input struct {
+		Enabled  *bool  `json:"enabled"`
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Enabled == nil {
+		writeError(w, http.StatusBadRequest, errors.New("invalid model preferences"))
+		return
+	}
+	d := harnessprovider.DefaultModel{Enabled: *input.Enabled, Provider: input.Provider, Model: input.Model}
+	if err := h.harnessProviders.SetDefault(r.Context(), d); err != nil {
+		writeHarnessProviderError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 func (h *Handler) ConnectHarnessProvider(w http.ResponseWriter, r *http.Request) {

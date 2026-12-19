@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,17 +33,19 @@ type Store interface {
 }
 
 type Client struct {
+	settings  sync.Mutex
 	store     Store
 	http      *http.Client
 	ollamaURL string
 }
 
 type Provider struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	BaseURL   string `json:"baseUrl"`
-	Connected bool   `json:"connected"`
-	Local     bool   `json:"local,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	BaseURL        string `json:"baseUrl"`
+	Connected      bool   `json:"connected"`
+	Local          bool   `json:"local,omitempty"`
+	DetectedModels int    `json:"detectedModels,omitempty"`
 }
 
 type connection struct {
@@ -97,6 +100,24 @@ func (c *Client) Providers() []Provider {
 	return result
 }
 
+// Discovery is read-only. Probe only the default or operator-pinned Ollama
+// origin. Saving a connection still requires an explicit, validated request.
+func (c *Client) Discover(ctx context.Context) []Provider {
+	result := c.Providers()
+	for i, provider := range result {
+		if provider.ID != Ollama || provider.Connected {
+			continue
+		}
+		probe, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+		models, err := c.models(probe, connection{Provider: provider})
+		cancel()
+		if err == nil {
+			result[i].DetectedModels = len(models)
+		}
+	}
+	return result
+}
+
 // Connect validates the remote credential and model inventory before replacing
 // a working connection. No paid inference request is needed for this check.
 func (c *Client) Connect(ctx context.Context, id, key, baseURL string) ([]string, error) {
@@ -115,6 +136,13 @@ func (c *Client) Connect(ctx context.Context, id, key, baseURL string) ([]string
 	if id == Ollama {
 		value = conn.BaseURL
 	}
+	c.settings.Lock()
+	defer c.settings.Unlock()
+	if current, err := c.store.Load(id); err == nil && current != value {
+		if err := c.clearDefaultFor(id); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := c.store.Save(id, value); err != nil {
 		return nil, ErrCredentials
 	}
@@ -126,6 +154,11 @@ func (c *Client) Disconnect(id string) error {
 		return errLocalAccount
 	}
 	if _, err := c.provider(id); err != nil {
+		return err
+	}
+	c.settings.Lock()
+	defer c.settings.Unlock()
+	if err := c.clearDefaultFor(id); err != nil {
 		return err
 	}
 	if err := c.store.Delete(id); err != nil {

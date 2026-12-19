@@ -14,12 +14,7 @@
 
 <p align="center">
   <a href="https://workflows.community/systems/akoflow/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://workflows.community/images/wci-logo-horizontal-white.png" />
-      <img src="https://workflows.community/images/wci-logo-horizontal.png" alt="Workflows Community Initiative" height="30" />
-    </picture>
-    <br />
-    Listed in the Workflow Systems catalog ↗
+    <img src="docs/static/img/brand/wci-catalog-badge.png" width="360" alt="Workflows Community Initiative — Listed in the Workflow Systems catalog" />
   </a>
 </p>
 

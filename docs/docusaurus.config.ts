@@ -22,6 +22,13 @@ const config: Config = {
   // segments: the public proxy rewrites literal base-path strings in HTML.
   headTags: [
     {
+      tagName: "meta",
+      attributes: {
+        name: "google-site-verification",
+        content: "QpEmcpQE_4X-gQmsrjr3LwLunrGh2oRD0M9sAfsN4Vc",
+      },
+    },
+    {
       tagName: "script",
       attributes: {},
       innerHTML:

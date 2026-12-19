@@ -255,3 +255,13 @@
   .page { padding: 3rem 1rem 4rem; }
   .directory { margin-top: 3.5rem; }
 }
+
+.scientificExamples {
+  inline-size: min(100%, 680px);
+  margin-block-start: 2.5rem;
+  text-align: start;
+}
+
+.scientificExamples li + li {
+  margin-block-start: 0.5rem;
+}

@@ -53,7 +53,7 @@ export default function Home(): React.JSX.Element {
   return (
     <Layout
       title={siteConfig.title}
-      description="One Workflow. Multiple Platforms."
+      description="Build, run and reproduce containerized scientific workflows. Explore published research methods, execution results and benchmarks on AkôFlow Hub."
     >
       <main className={styles.page}>
         <BackgroundGraph />
@@ -107,6 +107,35 @@ export default function Home(): React.JSX.Element {
             Explore AkôFlow Hub
           </Link>
         </div>
+
+        <section
+          className={styles.scientificExamples}
+          aria-labelledby="scientific-workflow-examples"
+        >
+          <h2 id="scientific-workflow-examples">
+            Reproduce a published workflow
+          </h2>
+          <ul>
+            <li>
+              <Link href="https://hub.akoflow.com/o/akoflow/weatherbench2-era5-score-audit">
+                WeatherBench 2 forecast score audit
+              </Link>{" "}
+              compares GraphCast and HRES against a common ERA5 reference.
+            </li>
+            <li>
+              <Link href="https://hub.akoflow.com/o/akoflow/community-explorer-issue-829-pyco2sys-carbonate">
+                Marine carbonate chemistry with PyCO2SYS
+              </Link>{" "}
+              compares equilibrium constants and propagates uncertainty.
+            </li>
+            <li>
+              <Link href="https://hub.akoflow.com/o/akoflow/scientific-workflows-pycbc">
+                PyCBC gravitational-wave matched filtering
+              </Link>{" "}
+              examines evidence from GW150914 observations.
+            </li>
+          </ul>
+        </section>
       </main>
     </Layout>
   );

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/UFFeScience/akoflow/internal/application/harness"
 )
 
 func (c *Client) Models(ctx context.Context, id string) ([]string, error) {
@@ -144,6 +146,11 @@ func (c *Client) request(ctx context.Context, conn connection, path string, body
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// A repetitive completion is an invalid decision. Let the coordinator
+		// request a corrected one within its existing three-attempt budget.
+		if conn.ID == Ollama && method == http.MethodPost && resp.StatusCode == http.StatusInternalServerError && ollamaRepeatedTokens(resp.Body) {
+			return harness.ErrFormat
+		}
 		return providerError(conn.Name, resp.StatusCode)
 	}
 	const maxResponse = 8 << 20

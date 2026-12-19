@@ -1,6 +1,18 @@
 package harnessprovider
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"io"
+)
+
+func ollamaRepeatedTokens(body io.Reader) bool {
+	var reply struct {
+		Error struct{ Message string }
+	}
+	data, err := io.ReadAll(io.LimitReader(body, 4097))
+	return err == nil && len(data) <= 4096 && json.Unmarshal(data, &reply) == nil &&
+		reply.Error.Message == "prediction aborted, token repeat limit reached"
+}
 
 type ollamaBatch struct {
 	Containers                     []string

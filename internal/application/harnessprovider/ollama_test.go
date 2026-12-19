@@ -6,8 +6,42 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/UFFeScience/akoflow/internal/application/harness"
 	"github.com/stretchr/testify/require"
 )
+
+func TestOnlyRepetitiveOllamaCompletionsRequestACorrectedDecision(t *testing.T) {
+	const repeated = `{"error":{"message":"prediction aborted, token repeat limit reached","type":"api_error","param":null,"code":null}}`
+	for _, tc := range []struct {
+		provider string
+		code     int
+		body     string
+		retry    bool
+	}{
+		{Ollama, 500, repeated, true},
+		{Ollama, 500, `{"error":{"message":"model stopped: private detail"}}`, false},
+		{Ollama, 500, repeated + "unexpected data", false},
+		{Ollama, 503, repeated, false},
+		{OpenCode, 500, repeated, false},
+		{OpenRouter, 500, repeated, false},
+	} {
+		c := New(store{})
+		c.http.Transport = mockTransport(func(*http.Request) (*http.Response, error) {
+			return response(tc.code, tc.body), nil
+		})
+		conn := connection{Provider: Provider{ID: tc.provider, Name: tc.provider, BaseURL: "http://localhost"}}
+		_, err := c.complete(t.Context(), conn, "chat", "system", "prompt")
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "private detail")
+		if tc.retry {
+			require.ErrorIs(t, err, harness.ErrFormat)
+		} else {
+			require.NotErrorIs(t, err, harness.ErrFormat)
+		}
+		_, err = c.models(t.Context(), conn)
+		require.NotErrorIs(t, err, harness.ErrFormat)
+	}
+}
 
 func TestOllamaBatchSchemaForRepeatedActivitiesAndRetries(t *testing.T) {
 	workflow := map[string]any{

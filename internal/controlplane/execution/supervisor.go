@@ -54,11 +54,12 @@ type WorkspaceManager interface {
 }
 
 type Supervisor struct {
-	executions ports.ExecutionStore
-	activities ActivityController
-	simulation ports.PlanExecutor
-	config     Config
-	activeRuns sync.Map
+	executions  ports.ExecutionStore
+	activities  ActivityController
+	simulation  ports.PlanExecutor
+	config      Config
+	activeRuns  sync.Map
+	reconciling sync.Map
 }
 
 type startResult struct {

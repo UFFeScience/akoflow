@@ -261,11 +261,40 @@ func (s *Supervisor) sealWorkspace(ctx context.Context, runID, activityID string
 	return s.reconcileWorkspace(ctx, workspace.ID)
 }
 
+// Parallel successors can release the last two leases at the same time.
+// A waiter must read fresh state after the first owner finishes, since the
+// first snapshot may still contain a live lease. Unrelated producers never wait.
+func (s *Supervisor) lockWorkspace(ctx context.Context, id string) (func(), error) {
+	done := make(chan struct{})
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		current, busy := s.reconciling.LoadOrStore(id, done)
+		if !busy {
+			return func() {
+				s.reconciling.Delete(id)
+				close(done)
+			}, nil
+		}
+		select {
+		case <-current.(chan struct{}):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
 func (s *Supervisor) reconcileWorkspace(ctx context.Context, workspaceID string) error {
 	store := s.workspaceStore()
 	if store == nil {
 		return nil
 	}
+	unlock, err := s.lockWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	workspace, err := store.FindWorkspace(ctx, workspaceID)
 	if err != nil || workspace == nil || workspace.State != domain.WorkspaceSealed || workspace.Pinned {
 		return err

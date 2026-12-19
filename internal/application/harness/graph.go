@@ -70,7 +70,22 @@ func (r Request) Select(catalog []Template) ([]Template, error) {
 	if pathWeight(selected, required) > r.MaxActivities || (r.ProfileID == "cautious" && len(required) > r.MaxSteps) {
 		return nil, fmt.Errorf("budget cannot fit the required result and its dependencies")
 	}
+	if !canStart(selected, nil, r.MaxActivities, 1) {
+		return nil, fmt.Errorf("no starting activity fits the configured budget")
+	}
 	return selected, nil
+}
+
+func canStart(catalog []Template, counts map[string]int, budget, limit int) bool {
+	for _, a := range catalog {
+		if counts[a.Name] >= max(1, limit) || (a.Atomic && counts[a.Name] > 0) || max(1, a.ActivityCount) > budget {
+			continue
+		}
+		if !slices.ContainsFunc(a.DependsOn, func(dep string) bool { return counts[dep] == 0 }) {
+			return true
+		}
+	}
+	return false
 }
 
 // requiredPath lists the minimum outstanding work in dependency order.

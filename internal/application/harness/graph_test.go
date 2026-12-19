@@ -23,6 +23,7 @@ func TestRequest(t *testing.T) {
 	for _, change := range []func(*Request){
 		func(r *Request) { r.ProfileID = "unknown" },
 		func(r *Request) { r.Goal = " " },
+		func(r *Request) { r.Context = strings.Repeat("ê", 2049) },
 		func(r *Request) { r.Mode = "unsupported" },
 		func(r *Request) { r.Mode = "execute" },
 		func(r *Request) { r.Provider = "unknown" },

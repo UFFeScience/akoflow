@@ -199,8 +199,12 @@ func (r *Run) execute(ctx context.Context, p Profile, t Task, save func() error)
 				s.RequiredActivity = ""
 			}
 		}
-		if done || s.exhausted() {
+		if done {
 			r.Summary = step.Reason
+			return nil
+		}
+		if s.RequiredActivity == "" && !s.hasNextActivity() {
+			r.Summary = "No additional activity fits the remaining budget and occurrence limits."
 			return nil
 		}
 		if err = save(); err != nil {
@@ -246,17 +250,12 @@ func (s State) choose(agent Agent) (Step, bool, error) {
 	return Step{}, false, fmt.Errorf("invalid harness decision after three attempts: %s", s.Correction)
 }
 
-func (s State) exhausted() bool {
+func (s State) hasNextActivity() bool {
 	counts := map[string]int{}
 	for _, step := range s.History {
 		for _, a := range step.Activities {
 			counts[a.Template]++
 		}
 	}
-	for _, a := range s.Catalog {
-		if counts[a.Name] < s.MaxPerTemplate && !(a.Atomic && counts[a.Name] > 0) {
-			return false
-		}
-	}
-	return true
+	return canStart(s.Catalog, counts, s.ActivitiesLeft, s.MaxPerTemplate)
 }

@@ -215,3 +215,32 @@ func TestFeedbackChangesNextBatchAndAccountsForPreviousCost(t *testing.T) {
 		})
 	}
 }
+
+func TestHarnessStopsBeforeUnaffordableAtomicStep(t *testing.T) {
+	catalog := []Template{
+		{Name: "load"},
+		{Name: "train", Atomic: true, ActivityCount: 4, DependsOn: []string{"load"}},
+		{Name: "compare", DependsOn: []string{"train"}},
+	}
+	request := exampleRequest()
+	request.MaxActivities = 3
+	j := journal{terminal: make(chan Run, 1)}
+	c := New(t.Context(), j)
+	defer c.Close()
+	a := &scripted{output: func(s State) (Decision, error) {
+		return Decision{Reason: "get data", Actions: []Action{{Template: "load"}}}, nil
+	}}
+	task := sampleTask(a)
+	task.Catalog = catalog
+	_, err := c.Start(t.Context(), request, task)
+	require.NoError(t, err)
+	run := await(t, j)
+	require.Len(t, run.Steps, 1)
+	require.Equal(t, 1, a.calls)
+	require.Equal(t, "completed", run.Status)
+	require.Contains(t, run.Summary, "budget")
+	request.Activities = []string{"train"}
+	catalog[1].DependsOn = nil
+	_, err = request.Select(catalog)
+	require.ErrorContains(t, err, "starting activity")
+}

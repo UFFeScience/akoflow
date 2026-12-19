@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -39,6 +40,32 @@ func TestInterruptKeepsCompletedWorkAndDoesNotReplay(t *testing.T) {
 	require.Equal(t, "interrupted", interrupted.Steps[1].Status)
 	require.Equal(t, "two", interrupted.Steps[1].ExecutionID)
 	require.Equal(t, r.Steps[0], interrupted.Steps[0])
+}
+
+func TestLongRunningReviewRemainsVisibleWhenRecentHistoryFillsUp(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "instance.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := t.Context()
+	require.NoError(t, database.Bootstrap(ctx, db))
+	journal := Journal{DB: db}
+	start := time.Now().UTC()
+	pending := harness.Run{
+		ID: "review", Status: "running", UpdatedAt: start,
+		Proposal: &harness.Step{Index: 1, Status: "pending"},
+	}
+	require.NoError(t, journal.Save(ctx, pending))
+	for i := 1; i <= 101; i++ {
+		require.NoError(t, journal.Save(ctx, harness.Run{
+			ID: strconv.Itoa(i), Status: "completed", UpdatedAt: start.Add(time.Duration(i) * time.Second),
+		}))
+	}
+	runs, err := journal.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, runs, 100)
+	require.Equal(t, pending, runs[0])
+	require.Equal(t, "101", runs[1].ID)
+	require.Equal(t, "3", runs[len(runs)-1].ID)
 }
 
 func TestInterruptDiscardsPendingProposal(t *testing.T) {

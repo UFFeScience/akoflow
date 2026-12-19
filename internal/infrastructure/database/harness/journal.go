@@ -32,7 +32,8 @@ func (j Journal) Load(ctx context.Context, id string) (harness.Run, error) {
 }
 
 func (j Journal) List(ctx context.Context) ([]harness.Run, error) {
-	return j.query(ctx, "SELECT document FROM harness_runs ORDER BY updated_ns DESC LIMIT 100")
+	return j.query(ctx, `SELECT document FROM harness_runs
+ ORDER BY (status = 'running') DESC, updated_ns DESC, id DESC LIMIT 100`)
 }
 
 func (j Journal) query(ctx context.Context, q string) ([]harness.Run, error) {

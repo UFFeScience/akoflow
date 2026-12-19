@@ -85,7 +85,7 @@ func (c *Client) complete(ctx context.Context, conn connection, model, system, p
 		path = "/openai/v1/chat/completions"
 	case Ollama:
 		path = "/v1/chat/completions"
-		payload["response_format"] = map[string]string{"type": "json_object"}
+		payload["response_format"] = ollamaFormat(prompt)
 		payload["temperature"] = 0
 	}
 	body, err := json.Marshal(payload)

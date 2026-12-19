@@ -55,13 +55,6 @@ func (a *pastActivity) UnmarshalJSON(data []byte) error {
 }
 
 type snapshot struct {
-	Feedback         string `json:"feedback,omitempty"`
-	PreviousProposal []struct {
-		Name      string   `json:"name"`
-		Image     string   `json:"image"`
-		Command   string   `json:"command"`
-		DependsOn []string `json:"dependsOn,omitempty"`
-	} `json:"previousProposal,omitempty"`
 	Goal              string          `json:"goal"`
 	Context           string          `json:"context,omitempty"`
 	Mode              string          `json:"mode"`
@@ -82,6 +75,15 @@ type snapshot struct {
 		Observation string         `json:"observation"`
 		Activities  []pastActivity `json:"activities"`
 	} `json:"history"`
+	Completed        map[string][]string `json:"completed,omitempty"`
+	Observations     []string            `json:"observations,omitempty"`
+	PreviousProposal []struct {
+		Name      string   `json:"name"`
+		Image     string   `json:"image"`
+		DependsOn []string `json:"dependsOn,omitempty"`
+		Command   string   `json:"command"`
+	} `json:"previousProposal,omitempty"`
+	Feedback string `json:"feedback,omitempty"`
 }
 
 type action struct {
@@ -266,8 +268,49 @@ For multiline files use printf '%s\\n' with one argument per line. Respect estim
 Fix any correction. This is the only step, so finish the goal and set done=true.
 Output schema: {"reason":"short explanation","actions":[{"name":"task","image":"exact allowed image","dependsOn":[],"command":"shell command"}],"done":true}.`
 
+const revisionInstruction = `Revise previousProposal. Write a fresh command that satisfies feedback. The old command was rejected.
+Only replace the pending actions. Keep their names, image, dependsOn and filenames unless the reviewer requests changes.
+Use sh -c with the allowed containers. No secrets, network, installs, host access or container management.
+For file processing prefer a single command, computing and printing the result in one pass. Avoid unnecessary pipes.`
+
+const reviseFileExample = `Example of applying feedback: replace "cat values.txt | awk '{print $1}'" with a single awk to report the total of column 1.
+{"actions":[{"command":"awk '{total+=$1} END {print \"AKOFLOW_METRIC value=\" total}' values.txt","dependsOn":["load"],"image":"alpine:3.20","name":"measure"}],"done":true,"reason":"Calculate and report the total in one pass"}`
+
+const reviseFirstExample = `This is the first step. The first action must have dependsOn=[].
+Write the command directly. The shell is supplied automatically. Use printf '%s\\n' for lines.
+Example of applying feedback: write separate lines to the output file.
+{"actions":[{"command":"printf '%s\\n' 'a' 'b' > lines.txt","dependsOn":[],"image":"alpine:3.20","name":"write-lines"}],"done":true,"reason":"Write each item on a separate line"}`
+
+func revisionRules(s snapshot) string {
+	rules := revisionInstruction + "\n"
+	if len(s.Completed) == 0 {
+		rules += reviseFirstExample
+	} else {
+		rules += reviseFileExample
+	}
+	rules += "\nAdapt the operation to the actual feedback. Reply with the updated JSON only."
+	if s.Profile.ID == "cautious" || s.ActivitiesLeft == 1 {
+		rules += "\nReturn exactly one action."
+	}
+	if s.StepsLeft == 1 || s.ActivitiesLeft == 1 {
+		rules += "\nThis is the final step. Set done=true."
+	}
+	return rules
+}
+
 func modelRequest(s snapshot, raw json.RawMessage) map[string]any {
 	if len(s.Containers) > 0 {
+		if s.Feedback != "" {
+			s.Completed = map[string][]string{}
+			for _, step := range s.History {
+				s.Observations = append(s.Observations, step.Observation)
+				for _, a := range step.Activities {
+					s.Completed[a.Name] = a.OutputFiles
+				}
+			}
+			s.History = nil
+			return map[string]any{"system": revisionRules(s), "prompt": s}
+		}
 		// Only the bounded history fields in snapshot go to the model.
 		// In particular, never send earlier commands back to a provider.
 		var workspace []map[string]any
@@ -284,11 +327,7 @@ func modelRequest(s snapshot, raw json.RawMessage) map[string]any {
 		if len(workspace) > 0 {
 			prompt["workspace"] = workspace
 		}
-		rules := containerRules(s)
-		if s.Feedback != "" {
-			rules += "\nRevise previousProposal using the reviewer's feedback. That proposal was never executed. Return the full replacement batch with at least one activity. Keep existing permissions and budget."
-		}
-		return map[string]any{"system": rules, "prompt": prompt}
+		return map[string]any{"system": containerRules(s), "prompt": prompt}
 	}
 	ready, _ := frontier(s, s.MaxPerTemplate)
 	prompt := map[string]any{"workflow": raw, "readyNow": ready}
@@ -315,6 +354,7 @@ func serve(r io.Reader, w io.Writer) error {
 			}
 			continue
 		}
+		out.SetEscapeHTML(s.Feedback == "")
 		if err := out.Encode(modelRequest(s, request.State)); err != nil {
 			return err
 		}

@@ -116,6 +116,13 @@ func (h *Handler) prepareHarness(ctx context.Context, r harness.Request) (harnes
 	if err != nil {
 		return t, err
 	}
+	t.CatalogVersion = catalog.Version
+	var target harnessEnvironmentPin
+	t.Inventory = func(ctx context.Context) ([]harness.Capacity, error) { return h.harnessCapacity(ctx, r, &target) }
+	if _, err = t.Inventory(ctx); err != nil {
+		return t, err
+	}
+	t.EnvironmentVersionID = target.version
 	var complete harnessdocker.Complete
 	if r.Provider != "builtin" {
 		if h.harnessProviders == nil {
@@ -126,20 +133,34 @@ func (h *Handler) prepareHarness(ctx context.Context, r harness.Request) (harnes
 			return t, err
 		}
 	}
-	t.Inventory = func(ctx context.Context) ([]harness.Capacity, error) { return h.harnessCapacity(ctx, r) }
-	if _, err = t.Inventory(ctx); err != nil {
-		return t, err
-	}
 	t.Open = func(ctx context.Context, id string) (harness.Agent, error) {
 		return harnessdocker.Open(ctx, id, complete)
 	}
 	t.Apply = func(ctx context.Context, run *harness.Run, save func() error) error {
-		return h.applyHarness(ctx, catalog, run, save)
+		return h.applyHarness(ctx, catalog, target, run, save)
 	}
 	return t, nil
 }
 
-func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request) ([]harness.Capacity, error) {
+// Hold the reviewed environment identity stable, while allowing the live
+// inventory to change between steps.
+type harnessEnvironmentPin struct{ version, configuration string }
+
+func (p *harnessEnvironmentPin) check(version domain.EnvironmentVersion) error {
+	if version.ID == "" {
+		return errors.New("environment has no active version")
+	}
+	if p.version == "" {
+		p.version, p.configuration = version.ID, version.ConfigurationHash
+		return nil
+	}
+	if p.version != version.ID || p.configuration != version.ConfigurationHash {
+		return errors.New("the selected environment changed. Review the new version before running again")
+	}
+	return nil
+}
+
+func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request, target *harnessEnvironmentPin) ([]harness.Capacity, error) {
 	groups := []harness.Capacity{}
 	if r.EnvironmentID == "" {
 		return groups, nil
@@ -150,6 +171,9 @@ func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request) ([]har
 	}
 	if env == nil {
 		return nil, errors.New("environment not found")
+	}
+	if err := target.check(env.Version); err != nil {
+		return nil, err
 	}
 	modes := map[string]bool{}
 	for _, runtime := range env.Runtimes {
@@ -171,9 +195,6 @@ func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request) ([]har
 			continue
 		}
 		cpu := res.CPUCapacity
-		if cpu <= 0 {
-			cpu = float64(res.CPUCores)
-		}
 		item := harness.Capacity{CPU: cpu, MemoryBytes: res.MemoryBytes, PricePerSecond: res.PricePerSecond, Count: 1}
 		found := false
 		for i, g := range groups {
@@ -193,7 +214,7 @@ func (h *Handler) harnessCapacity(ctx context.Context, r harness.Request) ([]har
 	return groups, nil
 }
 
-func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, run *harness.Run, save func() error) error {
+func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, target harnessEnvironmentPin, run *harness.Run, save func() error) error {
 	step := &run.Steps[len(run.Steps)-1]
 	wf := catalog.workflow(run)
 	if run.Request.Mode == "compose" {
@@ -218,6 +239,7 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, run 
 		}
 	}
 	batch := HarnessBatch{Workflow: wf, WorkflowID: run.WorkflowID, Step: step.Index, EnvironmentID: run.Request.EnvironmentID, PriorRuns: prior, Mode: run.Request.Mode}
+	batch.target = target
 	if run.Request.MaxEstimatedCost != nil {
 		left := *run.Request.MaxEstimatedCost
 		for _, previous := range run.Steps[:len(run.Steps)-1] {
@@ -234,7 +256,13 @@ func (h *Handler) applyHarness(ctx context.Context, catalog harnessCatalog, run 
 		step.EstimatedCost = result.Estimate.Cost
 		step.EstimatedSeconds = result.Estimate.MakespanSeconds
 	}
-	batch.onPrepared = func(result HarnessBatchResult) error { record(result); return save() }
+	batch.onPrepared = func(result HarnessBatchResult) error {
+		record(result)
+		if _, err := h.harnessCapacity(ctx, run.Request, &target); err != nil {
+			return err
+		}
+		return save()
+	}
 	var checkpointErr error
 	result, err := h.ExecuteHarnessBatch(ctx, batch, func(id string) {
 		step.ExecutionID = id

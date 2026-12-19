@@ -55,15 +55,16 @@ type Request struct {
 }
 
 type Run struct {
-	ID         string    `json:"id"`
-	Request    Request   `json:"request"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	Steps      []Step    `json:"steps"`
-	WorkflowID string    `json:"workflowId,omitempty"`
-	Error      string    `json:"error,omitempty"`
-	Summary    string    `json:"summary,omitempty"`
+	EnvironmentVersionID string    `json:"environmentVersionId,omitempty"`
+	ID                   string    `json:"id"`
+	Request              Request   `json:"request"`
+	Status               string    `json:"status"`
+	CreatedAt            time.Time `json:"createdAt"`
+	UpdatedAt            time.Time `json:"updatedAt"`
+	Steps                []Step    `json:"steps"`
+	WorkflowID           string    `json:"workflowId,omitempty"`
+	Error                string    `json:"error,omitempty"`
+	Summary              string    `json:"summary,omitempty"`
 }
 
 type Step struct {

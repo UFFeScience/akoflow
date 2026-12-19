@@ -19,6 +19,7 @@ import (
 // HarnessBatch materializes the cumulative graph as a new native version.
 // Only the daemon supplies PriorRuns, keyed by the already executed activity name.
 type HarnessBatch struct {
+	target        harnessEnvironmentPin
 	onPrepared    func(HarnessBatchResult) error
 	CostLeft      *float64
 	Step          int
@@ -72,7 +73,7 @@ func (h *Handler) ExecuteHarnessBatch(ctx context.Context, batch HarnessBatch, s
 	if err != nil {
 		return result, err
 	}
-	full, err := h.harnessEnvironment(ctx, batch.EnvironmentID)
+	full, err := h.harnessEnvironment(ctx, batch.EnvironmentID, batch.target)
 	if err != nil {
 		return result, err
 	}

@@ -32,13 +32,18 @@ func New(ctx context.Context, j Journal) *Coordinator {
 }
 
 type Task struct {
-	Open      func(context.Context, string) (Agent, error)
-	Inventory func(context.Context) ([]Capacity, error)
-	Apply     func(ctx context.Context, run *Run, checkpoint func() error) error
-	Catalog   []Template
+	CatalogVersion       string
+	EnvironmentVersionID string
+	Open                 func(context.Context, string) (Agent, error)
+	Inventory            func(context.Context) ([]Capacity, error)
+	Apply                func(ctx context.Context, run *Run, checkpoint func() error) error
+	Catalog              []Template
 }
 
 func (c *Coordinator) Start(ctx context.Context, r Request, t Task) (Run, error) {
+	if r.CatalogVersion == "" {
+		r.CatalogVersion = t.CatalogVersion
+	}
 	if r.MaxPerTemplate == 0 {
 		r.MaxPerTemplate = 1
 	}
@@ -56,6 +61,7 @@ func (c *Coordinator) Start(ctx context.Context, r Request, t Task) (Run, error)
 	}
 	now := time.Now().UTC()
 	run := Run{ID: uuid.NewString(), CreatedAt: now, UpdatedAt: now, Status: "running", Request: r, Steps: []Step{}}
+	run.EnvironmentVersionID = t.EnvironmentVersionID
 	if err = c.Save(ctx, run); err != nil {
 		return Run{}, err
 	}

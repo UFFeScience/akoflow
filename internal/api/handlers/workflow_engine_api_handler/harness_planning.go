@@ -15,7 +15,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func (h *Handler) harnessEnvironment(ctx context.Context, id string) (ports.ExecutionRequest, error) {
+func (h *Handler) harnessEnvironment(ctx context.Context, id string, target harnessEnvironmentPin) (ports.ExecutionRequest, error) {
 	var result ports.ExecutionRequest
 	if id == "" || h.environments == nil || h.scopes == nil || h.topologies == nil {
 		return result, fmt.Errorf("a configured environment is required")
@@ -26,6 +26,9 @@ func (h *Handler) harnessEnvironment(ctx context.Context, id string) (ports.Exec
 	}
 	if env == nil || env.Version.ID == "" {
 		return result, fmt.Errorf("the selected environment is unavailable")
+	}
+	if err = target.check(env.Version); err != nil {
+		return result, err
 	}
 	scope, topology, err := h.harnessScope(ctx, *env)
 	if err != nil {

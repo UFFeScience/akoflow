@@ -60,7 +60,7 @@ func (h *Handler) saveHarnessPreset(w http.ResponseWriter, r *http.Request, id s
 		_, err = catalog.selectTemplates(input.Request)
 	}
 	if err == nil {
-		_, err = h.harnessCapacity(r.Context(), input.Request)
+		_, err = h.harnessCapacity(r.Context(), input.Request, &harnessEnvironmentPin{})
 	}
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err)

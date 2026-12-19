@@ -76,7 +76,7 @@ func TestCapacityUsesOnlyCompatibleEnabledResources(t *testing.T) {
 	env.Resources = []domain.Resource{
 		{ID: "one", CPUCores: 2, Schedulable: true}, {ID: "two", CPUCapacity: 2, Schedulable: true},
 		{ID: "unbound", CPUCores: 64, Schedulable: true}, {ID: "disabled", CPUCores: 128, Schedulable: true},
-		{ID: "simulation", CPUCores: 32, Schedulable: true},
+		{ID: "simulation", CPUCapacity: 32, Schedulable: true},
 	}
 	env.Runtimes = append(env.Runtimes, domain.EnvironmentRuntime{ID: "sim", Mode: domain.RuntimeModeSimulation})
 	env.RuntimeBindings = []domain.ResourceRuntimeBinding{
@@ -84,15 +84,21 @@ func TestCapacityUsesOnlyCompatibleEnabledResources(t *testing.T) {
 		{ResourceID: "disabled", RuntimeID: "local"}, {ResourceID: "simulation", RuntimeID: "sim", Enabled: true},
 	}
 	r := harness.Request{EnvironmentID: "env", Mode: "execute"}
-	got, err := h.harnessCapacity(t.Context(), r)
+	var pin harnessEnvironmentPin
+	got, err := h.harnessCapacity(t.Context(), r, &pin)
 	require.NoError(t, err)
-	require.Equal(t, []harness.Capacity{{CPU: 2, Count: 2}}, got)
+	require.Equal(t, []harness.Capacity{{CPU: 0, Count: 1}, {CPU: 2, Count: 1}}, got)
+	original := env.Version
+	env.Version.ConfigurationHash = "replacement"
+	_, err = h.harnessCapacity(t.Context(), r, &pin)
+	require.ErrorContains(t, err, "environment changed")
+	env.Version = original
 	r.Mode = "simulate"
-	got, err = h.harnessCapacity(t.Context(), r)
+	got, err = h.harnessCapacity(t.Context(), r, &pin)
 	require.NoError(t, err)
 	require.Equal(t, []harness.Capacity{{CPU: 32, Count: 1}}, got)
 	env.RuntimeBindings = nil
-	_, err = h.harnessCapacity(t.Context(), r)
+	_, err = h.harnessCapacity(t.Context(), r, &pin)
 	require.ErrorContains(t, err, "schedulable")
 }
 
@@ -112,4 +118,24 @@ func TestAdmissionBeforeSubmission(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	newTestHandler().CreateExecutionPreflight(rec, req)
 	require.Equal(t, 400, rec.Code)
+}
+
+func TestHarnessNeverSubmitsToAReplacedEnvironment(t *testing.T) {
+	h, batch := harnessBatchFixture()
+	h.environments.(harnessEnvironmentStub).env.Version.ConfigurationHash = "reviewed"
+	h.environments.(harnessEnvironmentStub).env.Resources[0].Schedulable = true
+	task, err := h.prepareHarness(t.Context(), harness.Request{
+		Provider: "builtin", ProfileID: "cautious", Mode: "execute", EnvironmentID: "env",
+		WorkflowID: "builtin.demo", CatalogVersion: "demo-v1", Goal: "prepare", Activities: []string{"prepare"}, MaxSteps: 1, MaxActivities: 1, TimeoutMinutes: 1,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "env-v1", task.EnvironmentVersionID)
+	h.environments.(harnessEnvironmentStub).env.Version.ID = "env-v2"
+	_, err = task.Inventory(t.Context())
+	require.ErrorContains(t, err, "environment changed")
+	batch.target = harnessEnvironmentPin{version: "env-v1", configuration: "reviewed"}
+	result, err := h.ExecuteHarnessBatch(t.Context(), batch, nil)
+	require.ErrorContains(t, err, "environment changed")
+	require.Empty(t, result.WorkflowID)
+	require.Empty(t, result.RunID)
 }

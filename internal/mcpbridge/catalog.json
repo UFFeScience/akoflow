@@ -7,6 +7,22 @@
     "description": "activate archive instance. POST /akoflow-api/instance-activations/{instanceId}/. Uses the daemon API and its domain validation."
   },
   {
+    "name": "approve_harness_step",
+    "method": "POST",
+    "path": "/akoflow-api/harnesses/{runId}/approve/",
+    "handler": "ApproveHarnessStep",
+    "description": "approve harness step. POST /akoflow-api/harnesses/{runId}/approve/. Uses the daemon API and its domain validation.",
+    "body": {
+      "properties": {
+        "index": {
+          "description": "The exact pending proposal.index returned by get_harness for this run.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "archive_storage_directory",
     "method": "POST",
     "path": "/akoflow-api/storages/{storageId}/archives/",
@@ -6540,6 +6556,10 @@
             "requiredActivity": {
               "description": "An optional required output activity. Completion requires this template to have succeeded.",
               "type": "string"
+            },
+            "reviewSteps": {
+              "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+              "type": "boolean"
             },
             "timeoutMinutes": {
               "description": "Wall time limit from 1 to 1440 minutes.",
@@ -14072,6 +14092,10 @@
           "description": "An optional required output activity. Completion requires this template to have succeeded.",
           "type": "string"
         },
+        "reviewSteps": {
+          "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+          "type": "boolean"
+        },
         "timeoutMinutes": {
           "description": "Wall time limit from 1 to 1440 minutes.",
           "type": "integer"
@@ -14354,6 +14378,10 @@
             "requiredActivity": {
               "description": "An optional required output activity. Completion requires this template to have succeeded.",
               "type": "string"
+            },
+            "reviewSteps": {
+              "description": "Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.",
+              "type": "boolean"
             },
             "timeoutMinutes": {
               "description": "Wall time limit from 1 to 1440 minutes.",

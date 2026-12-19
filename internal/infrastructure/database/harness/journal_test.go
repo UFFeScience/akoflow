@@ -40,3 +40,29 @@ func TestInterruptKeepsCompletedWorkAndDoesNotReplay(t *testing.T) {
 	require.Equal(t, "two", interrupted.Steps[1].ExecutionID)
 	require.Equal(t, r.Steps[0], interrupted.Steps[0])
 }
+
+func TestInterruptDiscardsPendingProposal(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "instance.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := t.Context()
+	require.NoError(t, database.Bootstrap(ctx, db))
+	j := Journal{DB: db}
+	approved := time.Now().UTC()
+	r := harness.Run{
+		ID: "paused", Status: "running", Request: harness.Request{ReviewSteps: true}, UpdatedAt: approved,
+		Steps:    []harness.Step{{Index: 1, Status: "completed", ApprovedAt: &approved, VersionID: "original-v1"}},
+		Proposal: &harness.Step{Index: 2, Status: "pending"},
+	}
+	require.NoError(t, j.Save(ctx, r))
+	saved, err := j.Load(ctx, r.ID)
+	require.NoError(t, err)
+	require.Equal(t, r, saved)
+	require.NoError(t, j.Interrupt(ctx))
+	final, err := j.Load(ctx, r.ID)
+	require.NoError(t, err)
+	require.Equal(t, "failed", final.Status)
+	require.Nil(t, final.Proposal)
+	require.Equal(t, r.Steps, final.Steps)
+	require.ErrorIs(t, harness.New(ctx, j).Approve(ctx, r.ID, 2), harness.ErrNoProposal)
+}

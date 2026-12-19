@@ -27,6 +27,12 @@ Use a matching Desktop and daemon with Harness support. The daemon needs Docker 
 
 **Real execution** requires an execution runtime. Review the images and commands before starting. Each round uses native HEFT planning for the current graph and dispatches only newly added activities. AkôFlow verifies predecessor workspace manifests before reusing files across steps. Intermediate files are retained. The final plan also supports a fresh run of the complete graph.
 
+## Review each addition to the DAG
+
+Enable step review to inspect each proposed batch before it becomes part of the workflow. Check the reason, activities, images and dependency edges. Approving the second step of the example adds both `baseline` and `candidate` in the same version. The Harness waits for the result before proposing `compare`. Without step review, approved catalog activities are added automatically.
+
+While waiting, the daemon records the proposal in the Harness history. It creates no new workflow version, plan or execution until approval. The time limit continues to run. Cancel to discard the proposal and retain earlier versions. A timeout or daemon restart also invalidates an outstanding proposal. Saving a preset preserves the review setting.
+
 ## Save a Harness for later
 
 Fill out the form, add **Experiment context** if you want to record the evaluation criteria, then choose **Save as preset** and enter a unique name. Saving a preset creates no workflow, submits no tasks and makes no inference request. A preset stores provider and model IDs. The corresponding connection stays on the daemon.
@@ -91,6 +97,17 @@ curl --fail-with-body -sS -H "$auth" "$AKOFLOW_API_URL/harnesses/$id/" | jq
 
 Repeat the last request until the status changes from `running`. For simulation or execution, supply `environmentId` and change `mode` to `simulate` or `execute`. Real execution requires the reviewed `catalogVersion`. POST to `/harnesses/{runId}/cancel/` to cancel.
 
-MCP exposes `list_harnesses`, `get_harness`, `get_harness_catalog`, `list_harness_providers` and `list_harness_models`. Write access adds `start_harness` and `cancel_harness`. Supply a unique `requestId` for each new write and reuse it for retries. Configure accounts through Desktop or the dedicated provider credentials endpoint.
+### Approve a proposed step
+
+Check that `GET /harnesses/` returns `supportsReviewSteps: true`. Add `"reviewSteps": true` to the start request. A run stays `running` while waiting for approval. Read `proposal` from `GET /harnesses/{runId}/` and review the complete batch. To accept proposal 1 for the run above, submit its exact index.
+
+```bash
+curl --fail-with-body -sS -H "$auth" -H "Content-Type: application/json" \
+  --data '{"index":1}' "$AKOFLOW_API_URL/harnesses/$id/approve/" | jq
+```
+
+Only the current proposal can be approved. A duplicate or stale approval returns HTTP 409. Read the run again before deciding on another batch. Each accepted step records `approvedAt`. Approval cannot edit activities, change the environment or expand permissions.
+
+MCP exposes `list_harnesses`, `get_harness`, `get_harness_catalog`, `list_harness_providers` and `list_harness_models`. Write access adds `start_harness`, `approve_harness_step` and `cancel_harness`. For approval, supply `path.runId` and `body.index` from the reviewed proposal. Supply a unique `requestId` for each new write and reuse it for retries. Configure accounts through Desktop or the dedicated provider credentials endpoint.
 
 Use `list_harnesses` to find saved presets. Read one with `get_harness_preset`, save one with `create_harness_preset`, or pass its latest revision to `update_harness_preset`. Deletion through `delete_harness_preset` requires admin confirmation and the current revision.

@@ -64,6 +64,7 @@ func (j Journal) Interrupt(ctx context.Context) error {
 	}
 	for _, r := range runs {
 		r.Status = "failed"
+		r.Proposal = nil
 		r.Error = "Daemon restarted. Inspect the last native execution before starting a new harness."
 		r.UpdatedAt = time.Now().UTC()
 		if n := len(r.Steps); n > 0 && r.Steps[n-1].Status == "running" {

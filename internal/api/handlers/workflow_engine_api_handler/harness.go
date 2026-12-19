@@ -3,8 +3,10 @@ package workflow_engine_api_handler
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/UFFeScience/akoflow/internal/application/harness"
@@ -44,7 +46,7 @@ func (h *Handler) ListHarnesses(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs})
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": harness.Profiles(), "presets": presets, "runs": runs, "supportsReviewSteps": true})
 }
 
 func (h *Handler) GetHarness(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +71,37 @@ func (h *Handler) CancelHarness(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.harnesses.Cancel(r.PathValue("runId")); err != nil {
 		writeError(w, http.StatusConflict, err)
+		return
+	}
+	h.GetHarness(w, r)
+}
+
+func (h *Handler) ApproveHarnessStep(w http.ResponseWriter, r *http.Request) {
+	if !h.harnessReady(w, r) {
+		return
+	}
+	if normalizedContentType(r.Header.Get("Content-Type")) != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, errors.New("submit the proposal index as application/json"))
+		return
+	}
+	var approval harness.Approval
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&approval) != nil || decoder.Decode(new(any)) != io.EOF {
+		writeError(w, http.StatusBadRequest, errors.New("submit only the pending proposal index"))
+		return
+	}
+	if approval.Index < 1 || approval.Index > 32 {
+		writeError(w, http.StatusUnprocessableEntity, errors.New("provide the pending proposal index from 1 to 32"))
+		return
+	}
+	err := h.harnesses.Approve(r.Context(), r.PathValue("runId"), approval.Index)
+	if errors.Is(err, harness.ErrNoProposal) {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
 	h.GetHarness(w, r)

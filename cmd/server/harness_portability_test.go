@@ -120,6 +120,7 @@ func TestHarnessMCPPermissionsAndCatalog(t *testing.T) {
 			require.True(t, tools[name].Annotations.ReadOnlyHint)
 		}
 		require.Equal(t, p == mcpbridge.Write, tools["start_harness"] != nil)
+		require.Equal(t, p == mcpbridge.Write, tools["approve_harness_step"] != nil)
 		require.Equal(t, p == mcpbridge.Write, tools["cancel_harness"] != nil)
 		require.Equal(t, p == mcpbridge.Write, tools["create_harness_preset"] != nil)
 		require.Equal(t, p == mcpbridge.Write, tools["update_harness_preset"] != nil)

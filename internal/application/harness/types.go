@@ -20,6 +20,8 @@ func Profiles() []Profile {
 }
 
 type Request struct {
+	// Pause before adding each proposed step. Approve it with approve_harness_step or cancel the run.
+	ReviewSteps bool `json:"reviewSteps,omitempty"`
 	// Optional non-sensitive experimental context and result criteria sent to the selected model.
 	Context string `json:"context,omitempty"`
 	// Optional cumulative HEFT cost limit in environment cost units, excluding model use.
@@ -62,12 +64,14 @@ type Run struct {
 	CreatedAt            time.Time `json:"createdAt"`
 	UpdatedAt            time.Time `json:"updatedAt"`
 	Steps                []Step    `json:"steps"`
+	Proposal             *Step     `json:"proposal,omitempty"`
 	WorkflowID           string    `json:"workflowId,omitempty"`
 	Error                string    `json:"error,omitempty"`
 	Summary              string    `json:"summary,omitempty"`
 }
 
 type Step struct {
+	ApprovedAt       *time.Time `json:"approvedAt,omitempty"`
 	EstimatedCost    float64    `json:"estimatedCost"`
 	EstimatedSeconds float64    `json:"estimatedSeconds"`
 	VersionID        string     `json:"versionId,omitempty"`

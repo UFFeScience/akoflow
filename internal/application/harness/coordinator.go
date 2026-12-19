@@ -23,12 +23,13 @@ type Coordinator struct {
 	root    context.Context
 	mu      sync.Mutex
 	active  map[string]context.CancelFunc
+	pending map[string]*review
 	closed  bool
 	workers sync.WaitGroup
 }
 
 func New(ctx context.Context, j Journal) *Coordinator {
-	return &Coordinator{Journal: j, root: ctx, active: make(map[string]context.CancelFunc)}
+	return &Coordinator{Journal: j, root: ctx, active: make(map[string]context.CancelFunc), pending: make(map[string]*review)}
 }
 
 type Task struct {
@@ -120,7 +121,7 @@ func (c *Coordinator) process(ctx context.Context, run Run, p Profile, t Task) {
 		run.UpdatedAt = time.Now().UTC()
 		return c.Save(context.WithoutCancel(ctx), run)
 	}
-	err := run.execute(ctx, p, t, save)
+	err := c.execute(ctx, &run, p, t, save)
 	switch {
 	case ctx.Err() != nil && err != nil && !errors.Is(err, ctx.Err()) && len(run.Steps) > 0 && run.Steps[len(run.Steps)-1].ExecutionID != "":
 		run.Status = "failed"
@@ -144,7 +145,7 @@ func (c *Coordinator) process(ctx context.Context, run Run, p Profile, t Task) {
 	}
 }
 
-func (r *Run) execute(ctx context.Context, p Profile, t Task, save func() error) error {
+func (c *Coordinator) execute(ctx context.Context, r *Run, p Profile, t Task, save func() error) error {
 	agent, err := t.Open(ctx, r.ID)
 	if err != nil {
 		return err
@@ -174,12 +175,16 @@ func (r *Run) execute(ctx context.Context, p Profile, t Task, save func() error)
 			r.Summary = step.Reason
 			return nil
 		}
-		r.Steps = append(r.Steps, step)
-		if err = save(); err != nil {
+		if err = c.stage(ctx, r, step, save); err != nil {
 			return err
 		}
 		if err = ctx.Err(); err != nil {
 			return err
+		}
+		if r.Request.ReviewSteps {
+			if _, err = t.Inventory(ctx); err != nil {
+				return err
+			}
 		}
 		if err = t.Apply(ctx, r, save); err != nil {
 			return err

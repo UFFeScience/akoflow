@@ -14,6 +14,7 @@ func TestHarnessPresetsValidateWithoutStartingWork(t *testing.T) {
 	req := harnessDemo()
 	req.Mode, req.EnvironmentID = "compose", ""
 	req.Context = "Use the same samples for each trial."
+	req.ReviewSteps = true
 	data := harness.PresetInput{Name: "  Experiment  ", Request: req}
 	api.call(t, "POST", path, map[string]any{"name": "bad", "request": map[string]any{"apiKey": "never-store"}}, 400, nil)
 	for _, change := range []func(*harness.PresetInput){
@@ -36,6 +37,7 @@ func TestHarnessPresetsValidateWithoutStartingWork(t *testing.T) {
 	require.Equal(t, "Experiment", p.Name)
 	require.Equal(t, 1, p.Request.MaxPerTemplate)
 	require.Equal(t, req.Context, p.Request.Context)
+	require.True(t, p.Request.ReviewSteps)
 	require.Equal(t, 1, p.Revision)
 	data.Name = "EXPERIMENT"
 	api.call(t, "POST", path, data, 409, nil)

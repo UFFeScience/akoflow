@@ -109,6 +109,7 @@ func TestHarnessAPIRoutes(t *testing.T) {
 	api.call(t, "GET", "harness-catalog/unknown/", nil, 422, nil)
 	api.call(t, "GET", "harnesses/unknown/", nil, 404, nil)
 	api.call(t, "POST", "harnesses/unknown/cancel/", nil, 409, nil)
+	api.call(t, "POST", "harnesses/unknown/approve/", harness.Approval{Index: 1}, 409, nil)
 	api.call(t, "POST", "harnesses/", map[string]any{"apiKey": "not-allowed"}, 400, nil)
 	for _, change := range []func(*harness.Request){
 		func(r *harness.Request) { r.Goal = " " },
@@ -125,11 +126,13 @@ func TestHarnessAPIRoutes(t *testing.T) {
 		api.call(t, "POST", "harnesses/", invalid, 422, nil)
 	}
 	var index struct {
-		Profiles []harness.Profile
-		Runs     []harness.Run
+		SupportsReviewSteps bool
+		Profiles            []harness.Profile
+		Runs                []harness.Run
 	}
 	api.call(t, "GET", "harnesses/", nil, 200, &index)
 	require.Equal(t, harness.Profiles(), index.Profiles)
+	require.True(t, index.SupportsReviewSteps)
 	require.Empty(t, index.Runs, "rejected requests must not start a worker")
 }
 

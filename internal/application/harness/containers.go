@@ -84,13 +84,9 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 		if s.Profile.ID == "cautious" && len(nodes)+count > 1 {
 			return nil, fmt.Errorf("this profile allows only one activity per step")
 		}
-		parents := []string{}
-		for _, parent := range a.DependsOn {
-			parent = strings.ReplaceAll(parent, "_", "-")
-			if !used[parent] || slices.Contains(parents, parent) {
-				return nil, fmt.Errorf("dependsOn must reference distinct earlier activity names")
-			}
-			parents = append(parents, parent)
+		parents, err := generatedParents(a.DependsOn, used)
+		if err != nil {
+			return nil, err
 		}
 		for i := 1; i <= count; i++ {
 			id := a.Name
@@ -105,4 +101,24 @@ func (s State) generate(actions []Action) ([]Activity, error) {
 		}
 	}
 	return nodes, nil
+}
+
+func generatedParents(refs []string, used map[string]bool) ([]string, error) {
+	// Some models encode [] as [""]. Only the very first action has no
+	// possible parent, so this cannot silently remove a dependency.
+	if len(used) == 0 && len(refs) == 1 && refs[0] == "" {
+		return []string{}, nil
+	}
+	parents := make([]string, 0, len(refs))
+	for _, ref := range refs {
+		parent := strings.ReplaceAll(ref, "_", "-")
+		if len(used) == 0 {
+			return nil, fmt.Errorf("dependsOn must be [] for the first activity. No earlier activity exists")
+		}
+		if !used[parent] || slices.Contains(parents, parent) {
+			return nil, fmt.Errorf("dependsOn must reference distinct earlier activity names. Use [] for an independent activity")
+		}
+		parents = append(parents, parent)
+	}
+	return parents, nil
 }

@@ -89,6 +89,33 @@ func TestGeneratedGraphActivitiesAndNativeRepeats(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestGeneratedRootAcceptsEmptyModelPlaceholderOnlyBeforeAnyActivity(t *testing.T) {
+	s := State{Containers: imageRequest().Containers, ActivitiesLeft: 4, MaxPerTemplate: 2}
+	root := Action{Name: "read_data", Image: s.Containers[0], Command: "test -s data.csv", DependsOn: []string{""}}
+	next := Action{Name: "report", Image: s.Containers[1], Command: "wc -l data.csv", DependsOn: []string{"read_data"}}
+	nodes, err := s.Expand(Decision{Reason: "read then count", Actions: []Action{root, next}})
+	require.NoError(t, err)
+	require.Equal(t, []string{}, nodes[0].DependsOn)
+	require.Equal(t, []string{"read-data"}, nodes[1].DependsOn)
+	require.Equal(t, []string{""}, root.DependsOn)
+	for _, deps := range [][]string{{""}, {"", "read-data"}, {"read-data", ""}, {"report"}, {"read_data", "read-data"}, {"missing"}} {
+		child := next
+		child.DependsOn = deps
+		_, err = s.Expand(Decision{Reason: "invalid", Actions: []Action{root, child}})
+		require.ErrorContains(t, err, "dependsOn")
+	}
+	for _, deps := range [][]string{{"read_data"}, {"report"}, {"missing"}, {"", ""}, {" "}} {
+		first := root
+		first.DependsOn = deps
+		_, err = s.Expand(Decision{Reason: "invalid", Actions: []Action{first, next}})
+		require.ErrorContains(t, err, "dependsOn")
+	}
+	s.History = []History{{Activities: nodes[:1]}}
+	next.DependsOn = []string{""}
+	_, err = s.Expand(Decision{Reason: "invalid", Actions: []Action{next}})
+	require.ErrorContains(t, err, "dependsOn")
+}
+
 func TestReviewedCommandReplacesOnlyItsPendingActivity(t *testing.T) {
 	j := newReviewJournal()
 	c := New(t.Context(), j)

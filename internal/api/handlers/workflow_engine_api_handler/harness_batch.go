@@ -2,6 +2,7 @@ package workflow_engine_api_handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -164,29 +165,57 @@ func harnessActivities(workflow domain.WorkflowVersion, batch HarnessBatch) ([]s
 	return ids, mode, nil
 }
 
+// Retry reads only. A submitted batch must never be replayed if its first
+// observation fails or the execution record is temporarily unavailable.
+func readHarnessExecution[T any](ctx context.Context, id string, read func(context.Context, string) (T, error)) (T, error) {
+	var zero T
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
+		value, err := read(ctx, id)
+		if err == nil || attempt == 3 {
+			return value, err
+		}
+		select {
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		case <-time.After(time.Duration(attempt) * 100 * time.Millisecond):
+		}
+	}
+}
+
+func (h *Handler) submittedHarnessRun(ctx context.Context, id string) (*domain.ExecutionRun, error) {
+	run, err := h.executions.FindRun(ctx, id)
+	if err == nil && run == nil {
+		err = errors.New("submitted execution is missing")
+	}
+	return run, err
+}
+
 func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.WorkflowVersion, result *HarnessBatchResult) error {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		run, err := h.executions.FindRun(ctx, result.RunID)
+		run, err := readHarnessExecution(ctx, result.RunID, h.submittedHarnessRun)
 		if ctx.Err() != nil {
 			return h.cancelHarnessRun(ctx, result.RunID)
 		}
 		if err != nil {
-			return err
-		}
-		if run == nil {
-			return fmt.Errorf("submitted execution is missing")
+			return errors.Join(
+				fmt.Errorf("could not supervise native execution %s: %w", result.RunID, err),
+				h.cancelHarnessRun(ctx, result.RunID),
+			)
 		}
 		switch run.Status {
 		case domain.ExecutionRunCompleted:
-			result.Tasks, err = h.executions.ListTasks(ctx, run.ID)
+			result.Tasks, err = readHarnessExecution(ctx, run.ID, h.executions.ListTasks)
 			if err != nil {
 				return err
 			}
 			var handles []domain.ActivityHandle
 			if run.Mode == domain.ExecutionModeReal {
-				handles, err = h.processHandles(ctx, run.ID)
+				handles, err = readHarnessExecution(ctx, run.ID, h.processHandles)
 				if err != nil {
 					return err
 				}
@@ -207,9 +236,21 @@ func (h *Handler) observeHarnessRun(ctx context.Context, workflow domain.Workflo
 func (h *Handler) cancelHarnessRun(ctx context.Context, id string) error {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	tasks, _ := h.executions.ListTasks(cleanup, id)
-	if _, err := h.stopExecution(cleanup, id, tasks, "Harness stopped"); err != nil {
-		return fmt.Errorf("could not cancel native execution %s: %w", id, err)
+	// Reserve time to cancel the queue and run even if task discovery stalls.
+	lookup, stopLookup := context.WithTimeout(cleanup, 5*time.Second)
+	tasks, lookupErr := readHarnessExecution(lookup, id, h.executions.ListTasks)
+	stopLookup()
+	if lookupErr != nil {
+		lookupErr = fmt.Errorf("could not identify active tasks for interruption: %w", lookupErr)
+	}
+	_, stopErr := h.stopExecution(cleanup, id, tasks, "Harness stopped")
+	if err := errors.Join(lookupErr, stopErr); err != nil {
+		// A separate cleanup deadline must not be mistaken for the harness
+		// reaching its normal time limit after a successful cancellation.
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("cancellation timed out for native execution %s: %v", id, err)
+		}
+		return fmt.Errorf("could not fully cancel native execution %s: %w", id, err)
 	}
 	return ctx.Err()
 }

@@ -3,9 +3,11 @@ package workflow_engine_api_handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/UFFeScience/akoflow/internal/api/requests"
@@ -218,6 +220,129 @@ func TestHarnessPropagatesCancellation(t *testing.T) {
 	_, err = h.planHarnessBatch(ctx, ports.ExecutionRequest{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotEmpty(t, h.planning.(*harnessPlannerStub).cancelled)
+}
+
+type harnessSupervisorStub struct {
+	*harnessExecutionStub
+	runFailures, taskFailures int
+	runReads, taskReads       int
+	missing, stalled          bool
+	interrupted, cancelled    string
+	cancelError               error
+}
+
+func (s *harnessSupervisorStub) FindRun(context.Context, string) (*domain.ExecutionRun, error) {
+	s.runReads++
+	if s.runReads <= s.runFailures {
+		return nil, errors.New("run read failed")
+	}
+	if s.missing {
+		s.missing = false
+		return nil, nil
+	}
+	return s.run, nil
+}
+
+func (s *harnessSupervisorStub) ListTasks(ctx context.Context, _ string) ([]domain.TaskExecution, error) {
+	s.taskReads++
+	if s.stalled {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if s.taskReads <= s.taskFailures {
+		return nil, errors.New("task read failed")
+	}
+	return s.tasks, ctx.Err()
+}
+
+func (s *harnessSupervisorStub) Interrupt(ctx context.Context, runID, activityID string) (*domain.TaskExecution, error) {
+	s.interrupted = runID + "/" + activityID
+	return nil, ctx.Err()
+}
+
+func (s *harnessSupervisorStub) CancelRun(ctx context.Context, id, _ string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.cancelled = id
+	return s.cancelError
+}
+
+func supervisedHarnessFixture() (*Handler, HarnessBatch, *harnessSupervisorStub) {
+	h, batch := harnessBatchFixture()
+	s := &harnessSupervisorStub{harnessExecutionStub: h.executions.(*harnessExecutionStub)}
+	h.executions, h.executionCommands, h.activityInterrupter = s, s, s
+	return h, batch, s
+}
+
+func TestHarnessSupervisorRecoversTransientReadsWithoutResubmitting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, batch, s := supervisedHarnessFixture()
+		s.runFailures, s.missing, s.taskFailures = 1, true, 1
+		s.tasks = []domain.TaskExecution{{ActivityID: "study-a", Status: domain.TaskCompleted}}
+		var submissions []string
+		result, err := h.ExecuteHarnessBatch(t.Context(), batch, func(id string) {
+			submissions = append(submissions, id)
+		})
+		require.NoError(t, err)
+		require.Equal(t, []string{result.RunID}, submissions)
+		require.Equal(t, 3, s.runReads)
+		require.Equal(t, 2, s.taskReads)
+		require.Equal(t, s.tasks, result.Tasks)
+		require.Empty(t, h.queue.(*harnessQueueStub).cancelled)
+		require.Empty(t, s.cancelled)
+	})
+}
+
+func TestHarnessSupervisorStopsUnobservableRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, batch, s := supervisedHarnessFixture()
+		s.runFailures, s.taskFailures = 10, 1
+		s.tasks = []domain.TaskExecution{{ActivityID: "study-a", Status: domain.TaskRunning}}
+		s.cancelError = errors.New("native cancellation failed")
+		result, err := h.ExecuteHarnessBatch(t.Context(), batch, nil)
+		require.ErrorContains(t, err, "run read failed")
+		require.ErrorIs(t, err, s.cancelError)
+		require.Equal(t, 3, s.runReads)
+		require.Equal(t, result.RunID, h.queue.(*harnessQueueStub).cancelled)
+		require.Equal(t, result.RunID+"/study-a", s.interrupted)
+		require.Equal(t, result.RunID, s.cancelled)
+	})
+}
+
+func TestHarnessSupervisorCancellationDuringReadRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, batch, s := supervisedHarnessFixture()
+		s.runFailures, s.taskFailures = 1, 1
+		s.tasks = []domain.TaskExecution{{ActivityID: "study-a", Status: domain.TaskPreparing}}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result, err := h.ExecuteHarnessBatch(ctx, batch, func(string) {
+			time.AfterFunc(time.Millisecond, cancel)
+		})
+		require.ErrorIs(t, err, context.Canceled)
+		require.Equal(t, 1, s.runReads)
+		require.Equal(t, 2, s.taskReads)
+		require.Equal(t, result.RunID, h.queue.(*harnessQueueStub).cancelled)
+		require.Equal(t, result.RunID+"/study-a", s.interrupted)
+		require.Equal(t, result.RunID, s.cancelled)
+	})
+}
+
+func TestHarnessSupervisorStillCancelsRunIfTaskLookupStalls(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, batch, s := supervisedHarnessFixture()
+		s.stalled = true
+		s.runFailures = 1
+		ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+		defer cancel()
+		result, err := h.ExecuteHarnessBatch(ctx, batch, nil)
+		require.ErrorContains(t, err, "cancellation timed out")
+		require.ErrorContains(t, err, "could not identify active tasks")
+		require.NotErrorIs(t, err, ctx.Err())
+		require.Equal(t, result.RunID, h.queue.(*harnessQueueStub).cancelled)
+		require.Equal(t, result.RunID, s.cancelled)
+	})
 }
 
 func TestHarnessRejectsChangesByConcurrentAuthor(t *testing.T) {

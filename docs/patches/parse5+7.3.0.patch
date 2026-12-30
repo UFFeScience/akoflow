@@ -1,0 +1,24 @@
+diff --git a/node_modules/parse5/dist/tokenizer/preprocessor.js b/node_modules/parse5/dist/tokenizer/preprocessor.js
+--- a/node_modules/parse5/dist/tokenizer/preprocessor.js
++++ b/node_modules/parse5/dist/tokenizer/preprocessor.js
+@@ -59,7 +59,7 @@
+         //NOTE: try to peek a surrogate pair
+         if (this.pos !== this.html.length - 1) {
+             const nextCp = this.html.charCodeAt(this.pos + 1);
+-            if (isSurrogatePair(nextCp)) {
++            if (!isSurrogatePair(cp) && isSurrogatePair(nextCp)) {
+                 //NOTE: we have a surrogate pair. Peek pair character and recalculate code point.
+                 this.pos++;
+                 //NOTE: add a gap that should be avoided during retreat
+diff --git a/node_modules/parse5/dist/cjs/tokenizer/preprocessor.js b/node_modules/parse5/dist/cjs/tokenizer/preprocessor.js
+--- a/node_modules/parse5/dist/cjs/tokenizer/preprocessor.js
++++ b/node_modules/parse5/dist/cjs/tokenizer/preprocessor.js
+@@ -62,7 +62,7 @@
+         //NOTE: try to peek a surrogate pair
+         if (this.pos !== this.html.length - 1) {
+             const nextCp = this.html.charCodeAt(this.pos + 1);
+-            if ((0, unicode_js_1.isSurrogatePair)(nextCp)) {
++            if (!(0, unicode_js_1.isSurrogatePair)(cp) && (0, unicode_js_1.isSurrogatePair)(nextCp)) {
+                 //NOTE: we have a surrogate pair. Peek pair character and recalculate code point.
+                 this.pos++;
+                 //NOTE: add a gap that should be avoided during retreat

@@ -64,7 +64,7 @@
     ]
   },
   "engines": {
-    "node": ">=20.0"
+    "node": ">=22.13.0"
   },
   "overrides": {
     "serialize-javascript": "^7.1.3",
@@ -73,7 +73,7 @@
     "http-cache-semantics": "^4.3.0",
     "katex": "^0.18.2",
     "lodash-es": "^4.18.1",
-    "postcss-selector-parser": "^7.1.6",
+    "postcss-selector-parser": "^7.1.8",
     "proxy-addr": "^2.0.8",
     "shell-quote": "^1.12.0",
     "source-map-js": "^1.2.2",
@@ -81,7 +81,7 @@
     "body-parser": "^1.20.9",
     "follow-redirects": "^1.16.2",
     "joi": "^17.13.9",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "cross-spawn": "^7.1.2",
     "http-proxy-middleware@2": "^2.0.12",
     "terser": "^5.51.4",
@@ -90,6 +90,8 @@
     "ws@8": "^8.23.1",
     "css-what": "8.1.0",
     "semver@6": "^6.3.2",
-    "semver@7": "^7.8.6"
+    "semver@7": "^7.8.6",
+    "es-toolkit": "^1.53.1",
+    "html-minifier-terser": "npm:html-minifier@5.8.0"
   }
 }

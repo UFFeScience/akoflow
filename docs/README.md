@@ -54,11 +54,32 @@ symbols. The exact advisory remains visible in npm audit; every other advisory
 continues to fail CI. Remove the patch and its exact advisory exception after a
 fixed upstream release passes the same tests.
 
+### December 2026 dependency updates
+
+The documentation uses a patched upstream `html-minifier` release via an npm
+alias for `html-minifier-terser`: the old package has no fixed release for
+the December advisories. Two version-bound consumer patches load its ESM
+entry point asynchronously. The CI runs Node 24; local builds require Node
+22.13 or newer. The lockfile also upgrades `es-toolkit`, `minimatch` and
+`postcss-selector-parser` to fixed releases.
+
+Cheerio and renderkid still depend on domutils 3.2.2 and 2.8.0, respectively;
+a direct upgrade to domutils 4 would change their DOM contracts. The local
+patches backport the four affected helper modules from
+[domutils 4.1.2](https://github.com/fb55/domutils/tree/v4.1.2), retaining
+legacy module layouts and DOM dependencies. The parse5 7.3.0 patch backports
+the [upstream surrogate-pair correction](https://github.com/inikulin/parse5/commit/9b57bf87db292b54337554d2fd21b2a54f0f1a36)
+to CJS and ESM. Regression tests cover both module layouts, deep traversal,
+text, distinct node ordering, nested feed items, and Unicode tokenization.
+The audit accepts only the enumerated advisory IDs for the exact backported
+versions and verified file hashes. Any new or unpatched advisory still fails
+CI. Remove these patches after the consumers support compatible fixed releases.
+
 ## Automatic project changelog
 
 GitHub Releases is the source of truth for `/docs/changelog`. Publish or edit release notes there to update the changelog, including screenshots and download files. The page follows every pagination link and includes stable releases and public pre-releases; drafts are excluded.
 
-The Go command `go run ./cmd/docs-release-sync` writes the public build snapshot to `docs/src/data/releases.generated.json`. The documentation build runs this command automatically through `npm run generate:releases`; Go 1.25 and Node.js 20 or later are required. `GITHUB_TOKEN`, when provided by CI, is used only by this build command and is never written to the browser snapshot. A valid previous snapshot remains available during a GitHub outage. The browser also refreshes the full public history on entry and through **Refresh**.
+The Go command `go run ./cmd/docs-release-sync` writes the public build snapshot to `docs/src/data/releases.generated.json`. The documentation build runs this command automatically through `npm run generate:releases`; Go 1.25 and Node.js 22.13 or later are required. `GITHUB_TOKEN`, when provided by CI, is used only by this build command and is never written to the browser snapshot. A valid previous snapshot remains available during a GitHub outage. The browser also refreshes the full public history on entry and through **Refresh**.
 
 Release publication, edits, deletion or unpublication request a documentation workflow on `main`, preserving the existing Pages deployment branch policy. The existing daily schedule refreshes the saved history as well. Pull request checks use separate concurrency groups from production Pages deployment.
 

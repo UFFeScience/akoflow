@@ -1,0 +1,26 @@
+{
+  "domutils": {
+    "3.2.2": {
+      "lib/helpers.js": "e3d65072e9cd1381730b2f6eaf2ec03b15ebb97df6dfc7e1076b7c6037ba634b",
+      "lib/querying.js": "1e5af8f96e47f33c74da69a5f10b9bb58c51e2c0746acd74e2f188251ea3000d",
+      "lib/stringify.js": "3dcf5cc632e08d6002b84f8daa201bf4b11283ae106830ada5225d054442d95e",
+      "lib/feeds.js": "ff406964e9a985cd7657d30f64ff39ab994205d601211bae5aa44f8acf6c4dcc",
+      "lib/esm/helpers.js": "2ed5a759a71d5582edadb4f02098a2e390cd70e1ffc9f61c9bf41fc1e8986d2d",
+      "lib/esm/querying.js": "7d9495c443e1a6e42316e19418862f7fa1571afd6d9826a5e8a44fe6ebb1b36c",
+      "lib/esm/stringify.js": "b84fc91ebc0c0fe6779c0a80e8e4a73d1e7ff069fbb62339540cfc42a3595179",
+      "lib/esm/feeds.js": "18bb050bda3cd8dfef8cc1bf14fb0d660e39aaf5b05ba8005d67b2fd1ce4e39e"
+    },
+    "2.8.0": {
+      "lib/helpers.js": "e3d65072e9cd1381730b2f6eaf2ec03b15ebb97df6dfc7e1076b7c6037ba634b",
+      "lib/querying.js": "1e5af8f96e47f33c74da69a5f10b9bb58c51e2c0746acd74e2f188251ea3000d",
+      "lib/stringify.js": "3dcf5cc632e08d6002b84f8daa201bf4b11283ae106830ada5225d054442d95e",
+      "lib/feeds.js": "ff406964e9a985cd7657d30f64ff39ab994205d601211bae5aa44f8acf6c4dcc"
+    }
+  },
+  "parse5": {
+    "7.3.0": {
+      "dist/tokenizer/preprocessor.js": "5d1689e73a847fd3a7d25cbc533c794a094b86a9e9518a42625b4499215b4ee6",
+      "dist/cjs/tokenizer/preprocessor.js": "a05b9a69a8432909e7e75da372233f3166ab306d470d1516c40c8b3440a92c43"
+    }
+  }
+}

@@ -176,6 +176,9 @@ func (a *application) Run(ctx context.Context) error {
 }
 
 func (a *application) Close() error {
+	if a.api != nil {
+		a.api.CloseHarnesses()
+	}
 	if a.auditDatabase != nil {
 		defer a.auditDatabase.Close()
 	}

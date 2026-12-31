@@ -22,16 +22,34 @@ func (r *Repository) ListCatalog(ctx context.Context) ([]domain.WorkflowCatalogE
 	return r.withRecentCatalogRuns(ctx, entries)
 }
 
-func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowCatalogEntry, error) {
-	rows, err := r.db.QueryContext(ctx, `WITH latest AS (`+latestVersions+`),
-	plan_counts AS (SELECT workflow_version_id, COUNT(*) AS count FROM schedule_plans GROUP BY workflow_version_id),
-	activity_rows AS (
-		SELECT workflow_version_id, CASE
-			WHEN metadata NOT LIKE '%"flowIteration"%' OR NOT json_valid(metadata) THEN 0
-			WHEN COALESCE(json_extract(metadata,'$.flowActivity'),'')='' THEN 0
-			ELSE COALESCE(CAST(json_extract(metadata,'$.flowIteration') AS INTEGER),0)
-		END AS iteration
+const catalogActivityCounts = `activity_rows AS (
+		SELECT workflow_version_id, CASE WHEN
+			(metadata LIKE '%"flowIteration"%' OR metadata LIKE '%"harnessOccurrence"%')
+			AND json_valid(metadata) THEN metadata END AS meta
 		FROM activity_definitions JOIN latest ON latest.id=workflow_version_id
+	),
+	iterations AS (
+		SELECT workflow_version_id,
+			COALESCE(json_extract(meta,'$.flowActivity'),'') AS flow,
+			COALESCE(json_extract(meta,'$.harnessTemplate'),'') AS template,
+			COALESCE(CAST(json_extract(meta,'$.flowIteration') AS INTEGER),
+				CAST(json_extract(meta,'$.harnessOccurrence') AS INTEGER),0) AS occurrence
+		FROM activity_rows
+	),
+	-- Match the diagram after edits. A duplicate starts its own series and
+	-- removing an earlier occurrence does not remove the logical activity.
+	harness_series AS (
+		SELECT workflow_version_id, template, occurrence,
+			ROW_NUMBER() OVER (PARTITION BY workflow_version_id, template, occurrence) AS ordinal
+		FROM iterations WHERE flow='' AND template<>'' AND occurrence>0
+	),
+	counted_rows AS (
+		SELECT workflow_version_id, CASE WHEN flow<>'' THEN occurrence ELSE 0 END AS iteration
+		FROM iterations WHERE flow<>'' OR template='' OR occurrence<=0
+		UNION ALL
+		SELECT workflow_version_id,
+			ROW_NUMBER() OVER (PARTITION BY workflow_version_id, template, ordinal ORDER BY occurrence)
+		FROM harness_series
 	),
 	-- Each planned call emits iteration 1. Iteration 2 marks a stack, even
 	-- when different calls reuse the same script within a cycle.
@@ -39,8 +57,13 @@ func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowC
 		SELECT workflow_version_id, COUNT(*) AS count,
 			SUM(CASE WHEN iteration<=1 THEN 1 ELSE 0 END) AS logical_count,
 			SUM(CASE WHEN iteration=2 THEN 1 ELSE 0 END) AS repeated_count
-		FROM activity_rows GROUP BY workflow_version_id
-	),
+		FROM counted_rows GROUP BY workflow_version_id
+	)`
+
+func (r *Repository) listCatalogHeaders(ctx context.Context) ([]domain.WorkflowCatalogEntry, error) {
+	rows, err := r.db.QueryContext(ctx, `WITH latest AS (`+latestVersions+`),
+	plan_counts AS (SELECT workflow_version_id, COUNT(*) AS count FROM schedule_plans GROUP BY workflow_version_id),
+	`+catalogActivityCounts+`,
 	run_counts AS (
 		SELECT p.workflow_version_id, COUNT(*) AS count,
 			SUM(CASE WHEN e.status='completed' THEN 1 ELSE 0 END) AS completed,

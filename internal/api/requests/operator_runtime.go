@@ -29,16 +29,40 @@ func (b *operatorBuilder) synthetic(s Step, script, gate string, timeout float64
 		}
 	}
 	var authored string
+	activity := WorkflowActivity{Name: name, Run: script, authoredScript: &authored}
 	if s.Activity != "" {
 		for _, a := range b.spec.Activities {
 			if a.Name == s.Activity {
 				authored = a.Run
+				if b.isolated {
+					activity.Image, activity.CPULimit, activity.MemoryLimit = a.Image, a.CPULimit, a.MemoryLimit
+					activity.Metadata = maps.Clone(a.Metadata)
+				}
 				break
 			}
 		}
 	}
-	b.spec.Activities = append(b.spec.Activities, WorkflowActivity{Name: name, Run: script, authoredScript: &authored})
-	return []Step{{Activity: name, ID: s.ID, gate: gate, waitSeconds: timeout}}, nil
+	if b.isolated {
+		if activity.Metadata == nil {
+			activity.Metadata = map[string]any{}
+		}
+		activity.Metadata["isolatedActivity"] = true
+	}
+	b.spec.Activities = append(b.spec.Activities, activity)
+	node := Step{Activity: name, ID: s.ID, gate: gate, waitSeconds: timeout}
+	switch {
+	case s.Operator == "try" || s.Operator == "quorum" && s.Mode != "":
+		for _, group := range [][]Step{s.Steps, s.Catch, s.Finally} {
+			for _, call := range group {
+				node.embeddedCalls = append(node.embeddedCalls, call.Activity)
+			}
+		}
+	case s.Operator == "webhook" && s.Activity != "" && len(s.WebhookFields) > 0:
+		node.embeddedCalls = []string{s.Activity}
+	case s.Mode == "file" && s.Operator != "wait":
+		node.dynamicCalls = true
+	}
+	return []Step{node}, nil
 }
 
 func (b *operatorBuilder) switchStep(s Step, depth int) ([]Step, error) {
@@ -108,6 +132,9 @@ func (b *operatorBuilder) runtime(s Step, depth int) ([]Step, error) {
 			if s.Minimum != 0 || s.MaxParallel != 0 {
 				return nil, fmt.Errorf("first result modes do not accept minimum or maxParallel")
 			}
+			if b.isolated {
+				return nil, fmt.Errorf("first-result joins share a container. Use quorum with minimum and separate activities")
+			}
 			return b.join(s)
 		}
 		return b.distributedJoin(s)
@@ -156,6 +183,9 @@ func (b *operatorBuilder) recoverStep(s Step) ([]Step, error) {
 	cleanup, err := b.commands(s.Finally)
 	if err != nil {
 		return nil, err
+	}
+	if b.isolated {
+		return isolatedTry(s), nil
 	}
 	script := "rc=0\n" + strings.Join(body, " && ") + " || rc=$?\n"
 	if len(handler) > 0 {

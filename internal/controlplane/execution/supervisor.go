@@ -54,11 +54,12 @@ type WorkspaceManager interface {
 }
 
 type Supervisor struct {
-	executions ports.ExecutionStore
-	activities ActivityController
-	simulation ports.PlanExecutor
-	config     Config
-	activeRuns sync.Map
+	executions  ports.ExecutionStore
+	activities  ActivityController
+	simulation  ports.PlanExecutor
+	config      Config
+	activeRuns  sync.Map
+	reconciling sync.Map
 }
 
 type startResult struct {
@@ -954,6 +955,10 @@ func (s *Supervisor) ensureRuntimeAllocation(
 }
 
 func workspaceProducers(workflow domain.WorkflowVersion, activityID string) []string {
+	return activityPredecessors(workflow, activityID, false)
+}
+
+func activityPredecessors(workflow domain.WorkflowVersion, activityID string, includeOrder bool) []string {
 	producers := make([]string, 0)
 	seen := make(map[string]bool)
 	for _, dependency := range workflow.DataDependencies {
@@ -965,7 +970,7 @@ func workspaceProducers(workflow domain.WorkflowVersion, activityID string) []st
 	// A control edge carries the predecessor workspace by default. Explicit data
 	// dependencies remain useful for naming/filtering but are not required.
 	for _, dependency := range workflow.Dependencies {
-		if dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
+		if (includeOrder || dependency.TransfersWorkspace()) && dependency.ActivityID == activityID && !seen[dependency.DependsOnActivityID] {
 			producers = append(producers, dependency.DependsOnActivityID)
 			seen[dependency.DependsOnActivityID] = true
 		}
@@ -980,15 +985,12 @@ func (s *Supervisor) addWorkspacePreparation(
 	resource domain.Resource,
 	producerIDs []string,
 ) error {
-	var recorded []ports.RecordedWorkspaceInput
-	if request.ActivityTest != nil {
-		recorded = request.ActivityTest.Inputs[activityID]
+	recorded := recordedInputs(request, activityID)
+	isolated := indexActivities(request.Workflow.Activities)[activityID].Isolated()
+	if (len(recorded) > 0 || isolated && len(producerIDs) > 0) && s.config.Data == nil {
+		return fmt.Errorf("inputs for activity %q require workspace transfer support", activityID)
 	}
-	if len(recorded) > 0 && s.config.Data == nil {
-		return fmt.Errorf("recorded inputs require workspace transfer support")
-	}
-	driver := runtimeDriver(*request, activityID)
-	if s.config.Data == nil || (len(producerIDs) == 0 && len(recorded) == 0 && driver != domain.RuntimeDriverKubernetes && driver != domain.RuntimeDriverCloud && driver != domain.RuntimeDriverLocal) {
+	if s.config.Data == nil || (!isolated && len(producerIDs)+len(recorded) == 0 && !needsInitialWorkspace(runtimeDriver(*request, activityID))) {
 		return nil
 	}
 	destination, err := workspaceDestination(*request, activityID, resource, 0)
@@ -1010,12 +1012,12 @@ func (s *Supervisor) addWorkspacePreparation(
 		if sourceErr != nil {
 			return sourceErr
 		}
-		if store := s.workspaceStore(); store != nil {
-			workspace, err := store.FindWorkspace(ctx, "workspace-"+request.Run.ID+"-"+producerID)
-			if err != nil {
-				return fmt.Errorf("read producer snapshot identity: %w", err)
-			}
-			source.WorkspaceSnapshotID, source.WorkspaceSnapshotEntries = sealedWorkspaceSnapshot(workspace, source.CloudInstanceID)
+		entries, err := s.prepareProducerSource(ctx, request.Run.ID, producerID, isolated, &source)
+		if err != nil {
+			return err
+		}
+		if isolated && len(entries) == 0 {
+			continue
 		}
 		requirement.WorkspaceTransfers = append(requirement.WorkspaceTransfers, domain.DataTransferPlan{
 			ID:                 fmt.Sprintf("transfer-workspace-%s-%s-%d", request.Run.ID, activityID, index),
@@ -1023,12 +1025,16 @@ func (s *Supervisor) addWorkspacePreparation(
 			ProducerActivityID: producerID,
 			ConsumerActivityID: activityID,
 			Source:             source, Destination: destination, SyncWorkspace: true,
+			OutputsOnly: isolated, ExpectedWorkspaceEntries: entries,
 		})
 	}
 	for index, input := range recorded {
-		source, err := s.recordedWorkspaceSource(ctx, request.ActivityTest.RunID, input.ProducerActivityID)
+		source, err := s.recordedWorkspaceSource(ctx, &input, isolated)
 		if err != nil {
 			return err
+		}
+		if input.OutputsOnly && len(input.Entries) == 0 {
+			continue
 		}
 		requirement.WorkspaceTransfers = append(requirement.WorkspaceTransfers, domain.DataTransferPlan{
 			ID:                 fmt.Sprintf("transfer-recorded-input-%s-%s-%d", request.Run.ID, activityID, index),
@@ -1036,7 +1042,7 @@ func (s *Supervisor) addWorkspacePreparation(
 			ProducerActivityID: input.ProducerActivityID,
 			ConsumerActivityID: activityID,
 			Source:             source, Destination: destination, SyncWorkspace: true,
-			ExpectedWorkspaceEntries: input.Entries,
+			OutputsOnly: input.OutputsOnly, ExpectedWorkspaceEntries: input.Entries,
 		})
 	}
 	if request.PreparationRequirementsByActivity == nil {
@@ -1083,6 +1089,8 @@ func workspaceSourceForActivity(request ports.ExecutionRequest, activityID strin
 		return domain.TransferLocation{}, fmt.Errorf("producer %q has no runtime connection", activityID)
 	}
 	switch runtimeDriver(request, activityID) {
+	case domain.RuntimeDriverSSH:
+		return isolatedSSHWorkspace(request, activityID, resource, connectionID)
 	case domain.RuntimeDriverKubernetes:
 		u := &url.URL{Scheme: "kubernetes", Host: connectionID, Path: "/tmp/akoflow/workspace"}
 		query := u.Query()
@@ -1127,6 +1135,8 @@ func workspaceDestination(request ports.ExecutionRequest, activityID string, res
 		return domain.TransferLocation{}, fmt.Errorf("runtime for activity %q has no connection", activityID)
 	}
 	switch runtimeDriver(request, activityID) {
+	case domain.RuntimeDriverSSH:
+		return isolatedSSHWorkspace(request, activityID, resource, connectionID)
 	case domain.RuntimeDriverKubernetes:
 		u := &url.URL{Scheme: "kubernetes", Host: connectionID, Path: "/tmp/akoflow/workspace"}
 		query := u.Query()
@@ -1581,6 +1591,9 @@ func metadataFloat(metadata map[string]any, key string) (float64, bool) {
 func unixNow() float64 { return float64(time.Now().UnixNano()) / float64(time.Second) }
 
 func validateRequest(request ports.ExecutionRequest) error {
+	if err := validateIsolatedAssignments(request); err != nil {
+		return err
+	}
 	if err := validateFileRetention(request); err != nil {
 		return err
 	}

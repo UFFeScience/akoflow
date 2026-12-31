@@ -87,6 +87,11 @@ func (m *Manager) ControlHandler() http.Handler {
 	mux.HandleFunc("POST /akoflow-api/mcp/clients/{clientId}/rotate/", m.rotate)
 	mux.HandleFunc("POST /akoflow-api/mcp/clients/{clientId}/probe/", m.probe)
 	mux.HandleFunc("GET /akoflow-api/mcp/credentials/{clientId}/", m.credential)
+	if m.options.Chat != nil {
+		mux.HandleFunc("POST /akoflow-api/mcp/chat/{$}", m.chatTurn)
+		mux.HandleFunc("GET /akoflow-api/mcp/chat/sessions/{instance}/{$}", m.chatHistory)
+		mux.HandleFunc("PUT /akoflow-api/mcp/chat/sessions/{instance}/{$}", m.chatHistory)
+	}
 	return mux
 }
 func writeJSON(w http.ResponseWriter, status int, value any) {

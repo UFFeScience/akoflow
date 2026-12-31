@@ -20,6 +20,8 @@ import (
 )
 
 type Options struct {
+	Chat             ChatProvider
+	ChatInstance     func(context.Context, string) bool
 	Audit            ports.AuditStore
 	APIURL           string
 	APIToken         string
@@ -52,6 +54,7 @@ type client struct {
 	active  sync.WaitGroup
 }
 type Manager struct {
+	chat    chatState
 	options Options
 	mu      sync.Mutex
 	enabled bool
@@ -140,6 +143,7 @@ func toolCount(permission mcpbridge.Permission) int {
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.closed = true
+	m.resetChatLocked()
 	entries := []*client{}
 	for _, entry := range m.clients {
 		entry.cancel()

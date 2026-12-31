@@ -22,15 +22,18 @@ type Flow struct {
 	Steps     []Step            `json:"steps"`
 }
 type Step struct {
+	recovery  *recoveryCall
 	OnSuccess string `json:"onSuccess,omitempty"`
 	OperatorSpec
-	op          string
-	env         map[string]string
-	fork        [][]Step
-	lane        int
-	limit       int
-	gate        string
-	waitSeconds float64
+	op            string
+	embeddedCalls []string
+	dynamicCalls  bool
+	env           map[string]string
+	fork          [][]Step
+	lane          int
+	limit         int
+	gate          string
+	waitSeconds   float64
 
 	ID       string            `json:"id,omitempty"`
 	Activity string            `json:"activity,omitempty"`

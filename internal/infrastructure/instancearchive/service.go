@@ -186,7 +186,7 @@ func (s *Service) Export(ctx context.Context, output io.Writer, includeArtifacts
 		return err
 	}
 	if includeArtifacts && strings.TrimSpace(s.artifacts) != "" {
-		if err := addDirectory(archive, "artifacts", s.artifacts); err != nil {
+		if err := s.addArtifacts(archive); err != nil {
 			return err
 		}
 	}
@@ -456,19 +456,6 @@ func addFile(archive *zip.Writer, name, source string) error {
 	}
 	_, err = io.Copy(entry, file)
 	return err
-}
-
-func addDirectory(archive *zip.Writer, prefix, root string) error {
-	return filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		relative, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		return addFile(archive, filepath.ToSlash(filepath.Join(prefix, relative)), path)
-	})
 }
 
 func manifestFromArchive(files []*zip.File) (domaininstance.ArchiveManifest, error) {

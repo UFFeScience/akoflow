@@ -14,6 +14,8 @@ import (
 	applicationcloud "github.com/UFFeScience/akoflow/internal/application/cloudcatalog"
 	cloudprovision "github.com/UFFeScience/akoflow/internal/application/cloudprovision"
 	applicationexecution "github.com/UFFeScience/akoflow/internal/application/execution"
+	"github.com/UFFeScience/akoflow/internal/application/harness"
+	"github.com/UFFeScience/akoflow/internal/application/harnessprovider"
 	"github.com/UFFeScience/akoflow/internal/application/ports"
 	appstorage "github.com/UFFeScience/akoflow/internal/application/storage"
 	"github.com/UFFeScience/akoflow/internal/domain"
@@ -23,6 +25,7 @@ import (
 	"github.com/UFFeScience/akoflow/internal/infrastructure/credentials/sshkey"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/credentials/token"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/database"
+	dbharness "github.com/UFFeScience/akoflow/internal/infrastructure/database/harness"
 	databaseprovenance "github.com/UFFeScience/akoflow/internal/infrastructure/database/provenance"
 	databasesearch "github.com/UFFeScience/akoflow/internal/infrastructure/database/search"
 	"github.com/UFFeScience/akoflow/internal/infrastructure/instancearchive"
@@ -109,7 +112,22 @@ func buildAPI(
 	workspaceVerifier := infratransfer.ActivityWorkspaceManager{Resolver: infratransfer.EnvironmentEndpointResolver{
 		Connections: storage.environments, Cloud: storage.cloud, Provisioner: cloudProvisioner,
 	}}
+	journal := dbharness.Journal{DB: storage.database}
+	if !storage.readOnly {
+		if err := journal.Interrupt(ctx); err != nil {
+			return nil, err
+		}
+	}
+	providerRoot := filepath.Join(filepath.Dir(instancearchive.ResolveDatabasePath()), "credentials", "harness")
+	harnessProviders := harnessprovider.New(token.New(providerRoot))
+	if !storage.readOnly {
+		if err := harnessProviders.ApplyPendingReset(); err != nil {
+			return nil, fmt.Errorf("apply Harness credential reset: %w", err)
+		}
+	}
 	return workflow_engine_api_handler.New(workflow_engine_api_handler.Dependencies{
+		Harnesses:           harness.New(ctx, journal),
+		HarnessProviders:    harnessProviders,
 		Environments:        storage.environments,
 		Search:              databasesearch.New(storage.analytics),
 		Workflows:           storage.workflows,
@@ -153,6 +171,9 @@ func buildAPI(
 			}
 			if err := mcpcontrol.ScheduleReset(mcpcontrol.StateDirectory(settings.MCPStateDirectory, instancearchive.ResolveDatabasePath())); err != nil {
 				return fmt.Errorf("schedule MCP credential reset: %w", err)
+			}
+			if err := harnessProviders.ScheduleReset(); err != nil {
+				return fmt.Errorf("schedule Harness credential reset: %w", err)
 			}
 			if err := database.ScheduleFactoryReset(instancearchive.ResolveDatabasePath()); err != nil {
 				return err

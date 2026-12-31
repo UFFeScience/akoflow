@@ -61,6 +61,9 @@ func (*Adapter) Modes() []domain.ExecutionMode {
 }
 
 func (a *Adapter) Start(ctx context.Context, execution domain.ActivityExecutionContext) (domain.ActivityHandle, error) {
+	if execution.Activity.Isolated() {
+		return domain.ActivityHandle{}, fmt.Errorf("isolated activities require a Docker runtime with network isolation")
+	}
 	if err := validateSlurmPrerequisites(execution.Activity); err != nil {
 		return domain.ActivityHandle{}, err
 	}

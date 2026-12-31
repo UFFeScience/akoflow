@@ -60,23 +60,20 @@ func (a *Adapter) Start(ctx context.Context, execution domain.ActivityExecutionC
 	if execution.Attempt > 1 {
 		name += "-attempt-" + strconv.Itoa(execution.Attempt)
 	}
-	workingDirectory := strings.TrimSpace(activity.Command.WorkingDirectory)
-	if workingDirectory == "" {
-		workingDirectory = "/akoflow/workspace/runs/" + safeName(execution.Run.ID) + "/" + safeName(activity.ID)
-	}
 	workspaceStart := time.Now()
-	if _, err := a.executor.Run(ctx, "mkdir", []string{"-p", workingDirectory}, nil); err != nil {
+	workingDirectory, user, err := a.prepareRemoteWorkspace(ctx, execution)
+	if err != nil {
 		return domain.ActivityHandle{}, fmt.Errorf("prepare remote workspace: %w", err)
 	}
 	workspaceSeconds := time.Since(workspaceStart).Seconds()
 	snapshotStart := time.Now()
-	before, snapshotServiceSeconds, err := a.measuredSnapshot(ctx, workingDirectory)
+	before, snapshotServiceSeconds, err := a.workspaceSnapshot(ctx, workingDirectory, activity.Isolated())
 	if err != nil {
 		return domain.ActivityHandle{}, fmt.Errorf("snapshot remote workspace: %w", err)
 	}
 	beforeJSON, _ := json.Marshal(before)
 	snapshotSeconds := time.Since(snapshotStart).Seconds()
-	args := remoteDockerArguments(execution, name, workingDirectory)
+	args := remoteDockerArguments(execution, name, workingDirectory, user)
 	containerLaunchStart := time.Now()
 	output, err := a.executor.Run(ctx, "docker", args, nil)
 	if err != nil {
@@ -105,23 +102,30 @@ func (a *Adapter) Start(ctx context.Context, execution domain.ActivityExecutionC
 	if snapshotServiceSeconds > 0 {
 		handle.Metadata["remoteWorkspaceSnapshotServiceSeconds"] = snapshotServiceSeconds
 	}
+	if activity.Isolated() {
+		handle.Metadata["isolatedActivity"] = true
+	}
 	telemetryStart := time.Now()
 	telemetry.ObserveDocker(ctx, &handle, containerID, a.executor.Run)
 	handle.Metadata["remoteInitialTelemetrySeconds"] = time.Since(telemetryStart).Seconds()
 	return handle, nil
 }
 
-func remoteDockerArguments(execution domain.ActivityExecutionContext, name, workingDirectory string) []string {
+func remoteDockerArguments(execution domain.ActivityExecutionContext, name, workingDirectory, user string) []string {
 	activity := execution.Activity
 	args := []string{"run", "--detach", "--name", name, "--label", "akoflow.run=" + execution.Run.ID}
-	for key, value := range activity.Command.Environment {
-		args = append(args, "--env", key+"="+value)
-	}
 	if activity.Resources.CPU > 0 {
 		args = append(args, "--cpus", strconv.FormatFloat(activity.Resources.CPU, 'f', -1, 64))
 	}
 	if activity.Resources.MemoryBytes > 0 {
 		args = append(args, "--memory", strconv.FormatInt(activity.Resources.MemoryBytes, 10))
+	}
+	if activity.Isolated() {
+		mount := "type=bind,source=" + workingDirectory + ",target=" + runtimecommon.IsolatedWorkdir + ",bind-recursive=disabled"
+		return runtimecommon.IsolatedDockerArguments(args, activity.Command, mount, user)
+	}
+	for key, value := range activity.Command.Environment {
+		args = append(args, "--env", key+"="+value)
 	}
 	args = append(args, "--volume", workingDirectory+":"+workingDirectory, "--workdir", workingDirectory)
 	args = append(args, activity.Command.Image)
@@ -206,6 +210,10 @@ func (a *Adapter) snapshot(ctx context.Context, root string) ([]remoteArtifactFi
 // Service time is measured on the remote host, excluding SSH admission and
 // connection establishment. Outer wall time remains a separate diagnostic.
 func (a *Adapter) measuredSnapshot(ctx context.Context, root string) ([]remoteArtifactFile, float64, error) {
+	return a.workspaceSnapshot(ctx, root, false)
+}
+
+func (a *Adapter) workspaceSnapshot(ctx context.Context, root string, isolated bool) ([]remoteArtifactFile, float64, error) {
 	const script = `import hashlib,json,os,sys,time
 started=time.monotonic()
 root=sys.argv[1]
@@ -214,6 +222,7 @@ for base,dirs,files in os.walk(root):
   dirs.sort(); files.sort()
   for name in files:
     full=os.path.join(base,name)
+    if sys.argv[2]=="true" and os.path.islink(full): continue
     if not os.path.isfile(full): continue
     h=hashlib.sha256()
     with open(full,'rb') as stream:
@@ -221,7 +230,7 @@ for base,dirs,files in os.walk(root):
     stat=os.stat(full)
     result.append({'path':os.path.relpath(full,root).replace(os.sep,'/'),'size':stat.st_size,'checksum':h.hexdigest(),'modified':stat.st_mtime_ns})
 print(json.dumps({'files':result,'serviceSeconds':time.monotonic()-started},separators=(',',':')))`
-	output, err := a.executor.Run(ctx, "python3", []string{"-c", script, root}, nil)
+	output, err := a.executor.Run(ctx, "python3", []string{"-c", script, root, strconv.FormatBool(isolated)}, nil)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -259,7 +268,8 @@ func (a *Adapter) collectArtifacts(ctx context.Context, handle domain.ActivityHa
 			return nil, fmt.Errorf("decode initial remote snapshot: %w", err)
 		}
 	}
-	after, serviceSeconds, err := a.measuredSnapshot(ctx, root)
+	isolated, _ := handle.Metadata["isolatedActivity"].(bool)
+	after, serviceSeconds, err := a.workspaceSnapshot(ctx, root, isolated)
 	if err != nil {
 		return nil, err
 	}

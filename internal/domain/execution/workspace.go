@@ -1,6 +1,9 @@
 package execution
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 type WorkspaceState string
 
@@ -76,6 +79,28 @@ type WorkspaceLease struct {
 	Released           bool       `json:"released"`
 	ReleasedAt         *time.Time `json:"releasedAt,omitempty"`
 	ReleaseReason      string     `json:"releaseReason,omitempty"`
+}
+
+// An isolated successor only receives files created or modified by its direct
+// producer. Never fall back to the full workspace for a missing output list.
+func (w *ActivityWorkspace) DependencyOutputs(runID, activityID string) ([]WorkspaceEntry, error) {
+	if w == nil || w.RunID != runID || w.ActivityID != activityID || w.LastError != "" || w.SealedAt == nil ||
+		(w.State != WorkspaceSealed && w.State != WorkspaceReleasable) {
+		return nil, fmt.Errorf("sealed workspace for producer %q is unavailable", activityID)
+	}
+	if int64(len(w.Manifest.Final)) != w.FileCount {
+		return nil, fmt.Errorf("workspace inventory for producer %q is incomplete", activityID)
+	}
+	final := make(map[WorkspaceEntry]bool, len(w.Manifest.Final))
+	for _, entry := range w.Manifest.Final {
+		final[entry] = true
+	}
+	for _, entry := range w.Manifest.Outputs {
+		if !final[entry] {
+			return nil, fmt.Errorf("output %q is absent from the sealed workspace of producer %q", entry.Path, activityID)
+		}
+	}
+	return w.Manifest.Outputs, nil
 }
 
 type WorkspaceUsage struct {

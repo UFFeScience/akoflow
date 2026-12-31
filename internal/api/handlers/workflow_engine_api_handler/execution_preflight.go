@@ -36,6 +36,10 @@ func (h *Handler) CreateExecutionPreflight(w http.ResponseWriter, r *http.Reques
 	if !decode(w, r, &request) {
 		return
 	}
+	if request.HarnessInputs != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("harness inputs require a supervised batch"))
+		return
+	}
 	store, ok := h.executionCommands.(preflightStore)
 	if !ok {
 		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("preflight persistence is unavailable"))

@@ -8,6 +8,7 @@ import (
 )
 
 type ExecutionRequest struct {
+	HarnessInputs                     map[string][]RecordedWorkspaceInput      `json:"harnessInputs,omitempty"`
 	FileRetention                     *domainexecution.FileRetention           `json:"fileRetention,omitempty"`
 	ActivityFileRetention             map[string]domainexecution.FileRetention `json:"activityFileRetention,omitempty"`
 	PreflightID                       string                                   `json:"preflightId,omitempty"`
@@ -35,7 +36,9 @@ type ActivityTestSource struct {
 }
 
 type RecordedWorkspaceInput struct {
+	RunID              string                  `json:"runId,omitempty"`
 	ProducerActivityID string                  `json:"producerActivityId"`
+	OutputsOnly        bool                    `json:"outputsOnly,omitempty"`
 	Entries            []domain.WorkspaceEntry `json:"entries"`
 }
 

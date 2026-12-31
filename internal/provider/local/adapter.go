@@ -75,7 +75,7 @@ func (a *Adapter) Start(ctx context.Context, execution domain.ActivityExecutionC
 	if activity.Command.Entrypoint == "" {
 		return domain.ActivityHandle{}, fmt.Errorf("activity entrypoint is required")
 	}
-	root, err := runtimecommon.PrepareArtifactRoot(activity, execution.Run.ID)
+	root, err := prepareLocalWorkspace(execution)
 	if err != nil {
 		return domain.ActivityHandle{}, fmt.Errorf("prepare artifact workspace: %w", err)
 	}
@@ -143,15 +143,6 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 	activity := execution.Activity
 	name := ExecutionContainerName(execution.Run.ID, activity.ID, execution.Attempt)
 	args := []string{"run", "--detach", "--name", name, "--label", "akoflow.run=" + execution.Run.ID}
-	if volume := os.Getenv("AKOFLOW_LOCAL_WORKSPACE_VOLUME"); volume != "" {
-		mountRoot := os.Getenv("AKOFLOW_LOCAL_WORKSPACE_ROOT")
-		if mountRoot == "" || !strings.HasPrefix(root, filepath.Clean(mountRoot)+string(os.PathSeparator)) {
-			return domain.ActivityHandle{}, fmt.Errorf("local workspace %q is outside the configured shared volume", root)
-		}
-		args = append(args, "--mount", "type=volume,source="+volume+",target="+mountRoot)
-	} else {
-		args = append(args, "--mount", "type=bind,source="+root+",target="+root)
-	}
 	var allocatedCPU float64
 	var allocatedMemory int64
 	if execution.Resource.HasLocalAllocation() {
@@ -162,16 +153,10 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 		allocatedCPU, allocatedMemory = cpu, memory
 		args = append(args, "--cpus", strconv.FormatFloat(cpu, 'f', -1, 64), "--memory", strconv.FormatInt(memory, 10), "--memory-swap", strconv.FormatInt(memory, 10))
 	}
-	args = append(args, "--workdir", root)
-	for key, value := range activity.Command.Environment {
-		args = append(args, "--env", key+"="+value)
+	args, err := localContainerArguments(ctx, args, activity, root, image)
+	if err != nil {
+		return domain.ActivityHandle{}, err
 	}
-	args = append(args, image)
-	if seed, _ := activity.Metadata["workspaceSeedPath"].(string); seed != "" {
-		args = append(args, "sh", "-c", `cp -an "$1"/. "$2"/ && cd "$2" && shift 2 && exec "$@"`, "akoflow-seed", seed, root)
-	}
-	args = append(args, activity.Command.Entrypoint)
-	args = append(args, activity.Command.Arguments...)
 	var options []imagePreparation
 	if a.preparation != nil {
 		options = append(options, func(ctx context.Context, platform string) ([]byte, error) {
@@ -199,6 +184,9 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 		}}
 	handle.Metadata["dockerEnvironment"] = dockerEnvironment(ctx, warning != "")
 	handle.Metadata["imageObservation"] = imageObservation
+	if activity.Isolated() {
+		handle.Metadata["isolatedActivity"] = true
+	}
 	if observedStart.IsZero() {
 		handle.Metadata["dockerStartedAtEstimated"] = true
 	}
@@ -216,6 +204,32 @@ func (a *Adapter) startContainer(ctx context.Context, execution domain.ActivityE
 		return exec.CommandContext(ctx, command, args...).CombinedOutput()
 	})
 	return handle, nil
+}
+
+func localContainerArguments(ctx context.Context, args []string, activity domain.Activity, root, image string) ([]string, error) {
+	volume := os.Getenv("AKOFLOW_LOCAL_WORKSPACE_VOLUME")
+	mountRoot := os.Getenv("AKOFLOW_LOCAL_WORKSPACE_ROOT")
+	if activity.Isolated() {
+		return isolatedContainerArguments(ctx, args, activity.Command, root, volume, mountRoot)
+	}
+	if volume != "" {
+		if mountRoot == "" || !strings.HasPrefix(root, filepath.Clean(mountRoot)+string(os.PathSeparator)) {
+			return nil, fmt.Errorf("local workspace %q is outside the configured shared volume", root)
+		}
+		args = append(args, "--mount", "type=volume,source="+volume+",target="+mountRoot)
+	} else {
+		args = append(args, "--mount", "type=bind,source="+root+",target="+root)
+	}
+	args = append(args, "--workdir", root)
+	for key, value := range activity.Command.Environment {
+		args = append(args, "--env", key+"="+value)
+	}
+	args = append(args, image)
+	if seed, _ := activity.Metadata["workspaceSeedPath"].(string); seed != "" {
+		args = append(args, "sh", "-c", `cp -an "$1"/. "$2"/ && cd "$2" && shift 2 && exec "$@"`, "akoflow-seed", seed, root)
+	}
+	args = append(args, activity.Command.Entrypoint)
+	return append(args, activity.Command.Arguments...), nil
 }
 
 func containerStartSeconds(observed, requested time.Time) float64 {

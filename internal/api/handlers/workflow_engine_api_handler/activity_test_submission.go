@@ -79,8 +79,8 @@ func (h *Handler) CreateActivityTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"runId": runID})
 }
 
-func (h *Handler) addActivityTestContext(ctx context.Context, runID string, response map[string]any) {
-	if !strings.HasPrefix(runID, "activity-test-") {
+func (h *Handler) addExecutionSubsetContext(ctx context.Context, runID string, response map[string]any) {
+	if !strings.HasPrefix(runID, "activity-test-") && !strings.HasPrefix(runID, "harness-batch-") {
 		return
 	}
 	queue, ok := h.queue.(ExecutionRecoveryQueueStore)
@@ -92,12 +92,18 @@ func (h *Handler) addActivityTestContext(ctx context.Context, runID string, resp
 		return
 	}
 	var request ports.ExecutionRequest
-	if json.Unmarshal(job.Payload, &request) != nil || request.ActivityTest == nil {
+	if json.Unmarshal(job.Payload, &request) != nil {
 		return
 	}
 	ids := make([]string, 0, len(request.Workflow.Activities))
 	for _, activity := range request.Workflow.Activities {
 		ids = append(ids, activity.ID)
+	}
+	if request.ActivityTest == nil {
+		if strings.HasPrefix(runID, "harness-batch-") {
+			response["harnessBatch"] = map[string]any{"activityIds": ids}
+		}
+		return
 	}
 	response["activityTest"] = map[string]any{
 		"sourceRunId": request.ActivityTest.RunID, "targetActivityId": request.ActivityTest.ActivityID,

@@ -38,9 +38,10 @@ type OperatorSpec struct {
 }
 
 type operatorBuilder struct {
-	spec  WorkflowSpec
-	used  map[string]bool
-	calls int
+	isolated bool
+	spec     WorkflowSpec
+	used     map[string]bool
+	calls    int
 }
 
 func prepareOperators(spec WorkflowSpec) (WorkflowSpec, error) {
@@ -48,6 +49,9 @@ func prepareOperators(spec WorkflowSpec) (WorkflowSpec, error) {
 	spec.Flow = &flow
 	spec.Activities = slices.Clone(spec.Activities)
 	b := operatorBuilder{spec: spec, used: map[string]bool{}}
+	b.isolated = slices.ContainsFunc(spec.Activities, func(a WorkflowActivity) bool {
+		return a.Metadata["isolatedActivity"] == true
+	})
 	steps, err := b.lower(flow.Steps, 0)
 	if err != nil {
 		return spec, err
@@ -283,11 +287,13 @@ func (b *operatorBuilder) branches(s Step, depth int) ([]Step, error) {
 
 func (exp *flowExpansion) fanout(step Step, scope flowScope) error {
 	start := exp.previous
+	isolated := exp.isolatedBranches()
 	width := step.limit
 	if width == 0 || width > len(step.fork) {
 		width = len(step.fork)
 	}
 	ends := make([][]string, width)
+	var outputs []string
 	var upstream [][]string
 	for i, branch := range step.fork {
 		inner := scope
@@ -300,26 +306,73 @@ func (exp *flowExpansion) fanout(step Step, scope flowScope) error {
 			maps.Copy(inner.env, branch[0].env)
 		}
 		exp.previous = start
-		if i >= width {
+		if i >= width && !isolated {
 			exp.previous = ends[i%width]
 		}
 		var stages [][]string
 		for j, call := range branch {
+			var waitFor []string
+			if j == 0 && i >= width && isolated {
+				waitFor = ends[i%width]
+			}
 			if step.op == "pipeline" && i > 0 && width > 1 {
-				exp.previous = uniqueParents(exp.previous, upstream[j])
+				if isolated {
+					waitFor = uniqueParents(waitFor, upstream[j])
+				} else {
+					exp.previous = uniqueParents(exp.previous, upstream[j])
+				}
 			}
 			stage := inner
 			stage.path += fmt.Sprintf("t%d-", j)
+			first := len(exp.nodes)
 			if err := exp.sequence([]Step{call}, stage); err != nil {
 				return err
 			}
+			orderBranch(exp.nodes[first:], waitFor)
 			stages = append(stages, exp.previous)
 		}
 		upstream = stages
 		ends[i%width] = exp.previous
+		if isolated {
+			outputs = append(outputs, exp.previous...)
+		}
 	}
 	exp.previous = slices.Concat(ends...)
+	if isolated {
+		exp.previous = outputs
+	}
 	return nil
+}
+
+func (exp *flowExpansion) isolatedBranches() bool {
+	for _, def := range exp.definitions {
+		if def.Metadata["isolatedActivity"] == true {
+			return true
+		}
+	}
+	return false
+}
+
+// Attach scheduling barriers to the roots of this branch. Declared file
+// dependencies take precedence if a user explicitly requested that input.
+func orderBranch(nodes []WorkflowActivity, predecessors []string) {
+	if len(predecessors) == 0 {
+		return
+	}
+	local := map[string]bool{}
+	for i := range nodes {
+		a := &nodes[i]
+		local[a.Name] = true
+		if slices.ContainsFunc(a.DependsOn, func(p string) bool { return local[p] }) {
+			continue
+		}
+		for _, predecessor := range predecessors {
+			if !slices.Contains(a.DependsOn, predecessor) {
+				a.DependsOn = append(a.DependsOn, predecessor)
+				a.orderOnly = append(a.orderOnly, predecessor)
+			}
+		}
+	}
 }
 
 func uniqueParents(a, b []string) []string {

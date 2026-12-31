@@ -1,0 +1,24 @@
+name: Harness trials
+spec:
+  namespace: harness
+  image: bash:5.2
+  activities:
+    - name: prepare
+      run: echo 100 > sample
+    - name: evaluate
+      run: |
+        test "$(cat "$AKOFLOW_ROOT/sample")" = 100 || exit 1
+        echo "AKOFLOW_METRIC count=$AKOFLOW_ITERATION"
+    - name: report
+      dependsOn: [trials]
+      run: echo AKOFLOW_METRIC score=0.86
+  flow:
+    name: trials
+    placement: perActivity
+    dependsOn: [prepare]
+    steps:
+      - id: loop
+        repeat:
+          maxIterations: 3
+          steps:
+            - activity: evaluate

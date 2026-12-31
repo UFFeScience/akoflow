@@ -18,7 +18,7 @@ import (
 	"github.com/UFFeScience/akoflow/internal/provider"
 )
 
-// WorkspaceRsync stages complete predecessor snapshots before publishing them.
+// WorkspaceRsync stages predecessor snapshots or isolated output sets before publishing them.
 // In particular, no predecessor is allowed to overwrite a different file from
 // another predecessor or an already populated successor workspace.
 type WorkspaceRsync struct {
@@ -41,6 +41,9 @@ func (s WorkspaceRsync) Sync(ctx context.Context, plans []domain.DataTransferPla
 				SourceEnvironmentID: plan.Source.EnvironmentID, TargetEnvironmentID: plan.Destination.EnvironmentID,
 				SourceCloudInstanceID: plan.Source.CloudInstanceID, TargetCloudInstanceID: plan.Destination.CloudInstanceID,
 				Reason: "incremental rsync of predecessor workspace through verified staging"}}
+		if plan.OutputsOnly {
+			runs[i].Route.Reason = "verified rsync of direct predecessor outputs only"
+		}
 	}
 	fail := func(err error) ([]domain.DataTransferRun, error) {
 		end := float64(time.Now().UnixNano()) / 1e9
@@ -97,7 +100,7 @@ func (s WorkspaceRsync) directRemoteEndpoints(ctx context.Context, plans []domai
 		return nil, domain.TransferEndpoint{}, false, fmt.Errorf("resolve successor workspace: %w", err)
 	}
 	for _, plan := range plans {
-		if len(plan.ExpectedWorkspaceEntries) > 0 {
+		if plan.OutputsOnly || len(plan.ExpectedWorkspaceEntries) > 0 {
 			return nil, destination, false, nil
 		}
 	}
@@ -219,7 +222,12 @@ func (s WorkspaceRsync) stageProducers(ctx context.Context, plans []domain.DataT
 			return nil, nil, err
 		}
 		stages[i] = stage
-		stats, err := syncDirectory(ctx, source, domain.TransferEndpoint{URI: (&url.URL{Scheme: "file", Path: stage}).String()}, false)
+		files, err := workspaceFileList(ctx, source, plan)
+		if err != nil {
+			return nil, nil, fmt.Errorf("select producer %q outputs: %w", plan.ProducerActivityID, err)
+		}
+		destination := domain.TransferEndpoint{URI: (&url.URL{Scheme: "file", Path: stage}).String()}
+		stats, err := syncListedDirectory(ctx, source, destination, false, files)
 		recordWorkspaceRsyncStats(&runs[i], stats, strings.HasPrefix(source.URI, "ssh://"))
 		if err != nil {
 			return nil, nil, fmt.Errorf("stage producer %q: %w", plan.ProducerActivityID, err)
@@ -334,7 +342,11 @@ type rsyncStats struct {
 }
 
 func syncDirectory(ctx context.Context, source, destination domain.TransferEndpoint, ignoreExisting bool) (rsyncStats, error) {
-	args, err := rsyncArgs(source, destination)
+	return syncListedDirectory(ctx, source, destination, ignoreExisting, "")
+}
+
+func syncListedDirectory(ctx context.Context, source, destination domain.TransferEndpoint, ignoreExisting bool, files string) (rsyncStats, error) {
+	args, err := directoryRsyncArgs(source, destination, files != "")
 	if err != nil {
 		return rsyncStats{}, err
 	}
@@ -351,7 +363,11 @@ func syncDirectory(ctx context.Context, source, destination domain.TransferEndpo
 	var executionSeconds float64
 	stats, err := retryWorkspaceRsync(ctx, time.Second, strings.HasPrefix(destination.URI, "ssh://"), func() ([]byte, error) {
 		started := time.Now()
-		output, copyErr := exec.CommandContext(ctx, "rsync", args...).CombinedOutput()
+		cmd := exec.CommandContext(ctx, "rsync", args...)
+		if files != "" {
+			cmd.Stdin = strings.NewReader(files)
+		}
+		output, copyErr := cmd.CombinedOutput()
 		executionSeconds += time.Since(started).Seconds()
 		return output, copyErr
 	})
@@ -361,6 +377,10 @@ func syncDirectory(ctx context.Context, source, destination domain.TransferEndpo
 }
 
 func rsyncArgs(source, destination domain.TransferEndpoint) ([]string, error) {
+	return directoryRsyncArgs(source, destination, false)
+}
+
+func directoryRsyncArgs(source, destination domain.TransferEndpoint, listed bool) ([]string, error) {
 	from, err := rsyncLocation(source)
 	if err != nil {
 		return nil, err
@@ -376,7 +396,11 @@ func rsyncArgs(source, destination domain.TransferEndpoint) ([]string, error) {
 	if strings.HasPrefix(destination.URI, "ssh://") {
 		remote = destination
 	}
-	args := []string{"-r", "--links", "--checksum", "--stats", "--out-format=%i %n", "--no-perms", "--no-owner", "--no-group", "--no-times"}
+	args := []string{"-r"}
+	if listed {
+		args = []string{"--from0", "--files-from=-"}
+	}
+	args = append(args, "--links", "--checksum", "--stats", "--out-format=%i %n", "--no-perms", "--no-owner", "--no-group", "--no-times")
 	if strings.HasPrefix(remote.URI, "ssh://") {
 		// Send remote paths through the rsync protocol instead of the remote
 		// shell. Newer rsync versions otherwise treat shell quotes as literal
@@ -463,7 +487,7 @@ func rejectWorkspaceSymlinksWithWait(ctx context.Context, endpoint domain.Transf
 				return walkErr
 			}
 			if entry.Type()&os.ModeSymlink != 0 {
-				return fmt.Errorf("destination workspace contains symlink %q", path)
+				return fmt.Errorf("workspace contains symlink %q", path)
 			}
 			return nil
 		})
@@ -495,7 +519,7 @@ func rejectWorkspaceSymlinksWithWait(ctx context.Context, endpoint domain.Transf
 		return fmt.Errorf("inspect remote workspace symlinks: %w: %s", err, message)
 	}
 	if name := strings.TrimSpace(string(output)); name != "" {
-		return fmt.Errorf("destination workspace contains symlink %q", name)
+		return fmt.Errorf("workspace contains symlink %q", name)
 	}
 	return nil
 }

@@ -124,6 +124,10 @@ type EnvironmentVersion struct {
 	PublishedAt       *time.Time               `json:"publishedAt,omitempty"`
 }
 
+func (driver RuntimeDriver) SupportsIsolatedActivities() bool {
+	return driver == RuntimeDriverLocal || driver == RuntimeDriverSSH || driver == RuntimeDriverCloud
+}
+
 type EnvironmentRuntime struct {
 	EnvironmentVersionID string         `json:"environmentVersionId"`
 	ID                   string         `json:"id"`

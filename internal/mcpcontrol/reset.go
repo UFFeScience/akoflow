@@ -28,7 +28,7 @@ func (m *Manager) applyPendingReset() error {
 		}
 		return err
 	}
-	for _, name := range []string{"credentials", "sessions"} {
+	for _, name := range []string{"credentials", "sessions", "chats"} {
 		if err := os.RemoveAll(filepath.Join(m.options.Directory, name)); err != nil {
 			return err
 		}
